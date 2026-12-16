@@ -749,9 +749,9 @@
               <ul class="acad-list">
                 <li><strong>Biến thể no-FFT:</strong> Tắt hoàn toàn nhánh FFT/FreMLP, cô lập đóng góp miền tần số.</li>
                 <li><strong>Tiết kiệm tài nguyên:</strong> Còn <strong>1.495M tham số (&minus;22.3%)</strong>, giảm 14% độ trễ suy luận.</li>
-                <li><strong>Hàm mất mát tổng hợp:</strong> Kết hợp sai số điểm ảnh ($\mathcal{L}_1$/Charb), SSIM, góc màu, biên cạnh &amp; giám sát phụ <code>side_out</code>.</li>
+                <li><strong>Hàm mất mát tổng hợp:</strong> Kết hợp sai số điểm ảnh $\mathcal{L}_1$, SSIM, góc màu Cosine &amp; giám sát phụ <code>side_out</code> (dùng chung cho v3 &amp; v4).</li>
               </ul>
-              <div class="acad-formula">v3: $\mathcal{L}_1 + 0.2\mathcal{L}_{\text{SSIM}} + 0.1\mathcal{L}_{\text{Col}} + 0.5\mathcal{L}_{\text{Side}}$ &bull; v4: $+\mathcal{L}_{\text{Edge}}, \mathcal{L}_{\text{FFT}}$</div>
+              <div class="acad-formula">v3 &amp; v4: $\mathcal{L}_1 + 0.2\mathcal{L}_{\text{SSIM}} + 0.1\mathcal{L}_{\text{Col}} + 0.5\mathcal{L}_{\text{Side}}$</div>
             </div>
 
             <div class="acad-card card-accent">
@@ -819,7 +819,7 @@
                   <td class="num-col"><strong>1,858</strong> (1,600)</td>
                   <td class="num-col"><strong>50</strong></td>
                   <td class="num-col">40</td>
-                  <td>LOL-Blur: Tối + nhòe chuyển động (cách ly tuyệt đối 150/20/20 video).</td>
+                  <td>LOL-Blur: Tối + nhòe chuyển động (cách ly tuyệt đối 150/20/30 chuỗi video).</td>
                 </tr>
                 <tr style="background: #FEF3C7;">
                   <td><strong>nikon</strong></td>
@@ -957,7 +957,7 @@
                   <td class="num-col">21.07 &plusmn; 0.08</td>
                   <td class="num-col">16.96 &plusmn; 0.04</td>
                   <td class="num-col">21.10 &plusmn; 0.07</td>
-                  <td class="num-col">20.57 &plusmn; 0.04</td>
+                  <td class="num-col">20.56 &plusmn; 0.04</td>
                 </tr>
                 <tr class="row-best">
                   <td><strong>Standard U-Net &mdash; v3</strong></td>
@@ -996,13 +996,13 @@
                   <td class="num-col">20.52 &plusmn; 0.10</td>
                 </tr>
                 <tr class="row-ref">
-                  <td>DarkIR-m (CVPR'25, ref v3 / v4)</td>
-                  <td class="num-col">27.37 / 27.72</td>
-                  <td class="num-col">18.63 / 18.51</td>
-                  <td class="num-col">20.01 / 20.04</td>
-                  <td class="num-col">16.42 / 16.43</td>
-                  <td class="num-col">20.96 / 20.96</td>
-                  <td class="num-col">20.61 / 20.68</td>
+                  <td>DarkIR-m (CVPR'25 ref, v3=v4)</td>
+                  <td class="num-col">27.37</td>
+                  <td class="num-col">18.63</td>
+                  <td class="num-col">20.01</td>
+                  <td class="num-col">16.42</td>
+                  <td class="num-col">20.96</td>
+                  <td class="num-col">20.61</td>
                 </tr>
               </tbody>
             </table>
@@ -1095,11 +1095,11 @@
                   <td class="num-col"><strong>0.305 &plusmn; 0.004</strong></td>
                 </tr>
                 <tr class="row-ref">
-                  <td>DarkIR-m (CVPR'25, ref v3 / v4)</td>
-                  <td class="num-col">0.728 / 0.729</td>
-                  <td class="num-col">0.678 / 0.678</td>
-                  <td class="num-col"><strong>0.233 / 0.233</strong></td>
-                  <td class="num-col"><strong>0.256 / 0.256</strong></td>
+                  <td>DarkIR-m (CVPR'25 ref, v3=v4)</td>
+                  <td class="num-col">0.728</td>
+                  <td class="num-col">0.673</td>
+                  <td class="num-col"><strong>0.233</strong></td>
+                  <td class="num-col"><strong>0.242</strong></td>
                 </tr>
               </tbody>
             </table>
@@ -1168,9 +1168,9 @@
                   <td><strong>[v4] Edge &minus; no-FFT</strong></td>
                   <td class="num-col">pooled (190)</td>
                   <td class="num-col">&minus;0.131</td>
-                  <td class="num-col">[&minus;0.371, +0.105]</td>
-                  <td class="num-col">0.290 / 0.340</td>
-                  <td class="num-col">47.4%</td>
+                  <td class="num-col">[&minus;0.370, +0.105]</td>
+                  <td class="num-col">0.290 / 0.462</td>
+                  <td class="num-col">48.4%</td>
                   <td class="num-col"><span class="pill-status pill-gray">Không khác biệt<br><small style="font-size: 0.85em; font-weight: normal;">(CI chứa 0)</small></span></td>
                 </tr>
                 <tr style="background: #FEE2E2;">
@@ -1178,8 +1178,8 @@
                   <td class="num-col">lolv2+huawei<br>(130)</td>
                   <td class="num-col" style="color: #991B1B; font-weight: 800;">&minus;0.185 /<br>&minus;0.407</td>
                   <td class="num-col">[&minus;0.519, +0.101]<br>[&minus;0.765, &minus;0.067]</td>
-                  <td class="num-col">0.236 /<br>0.023</td>
-                  <td class="num-col">53.1% /<br>44.6%</td>
+                  <td class="num-col">0.240 /<br>0.023</td>
+                  <td class="num-col">53.1% /<br>43.1%</td>
                   <td class="num-col"><span class="pill-status pill-red">Vi phạm QT1<br><small style="font-size: 0.85em; font-weight: normal;">(CI_lo &lt; &minus;0.3)</small></span></td>
                 </tr>
                 <tr>
@@ -1187,8 +1187,8 @@
                   <td class="num-col">nikon (20)</td>
                   <td class="num-col">+0.006</td>
                   <td class="num-col">[&minus;0.625, +0.657]</td>
-                  <td class="num-col">0.987 / 1.000</td>
-                  <td class="num-col">45.0%</td>
+                  <td class="num-col">0.986 / 0.869</td>
+                  <td class="num-col">50.0%</td>
                   <td class="num-col"><span class="pill-status pill-gray">Không đổi<br><small style="font-size: 0.85em; font-weight: normal;">(Bất định phơi sáng)</small></span></td>
                 </tr>
                 <tr>
@@ -1196,7 +1196,7 @@
                   <td class="num-col">blur (40)</td>
                   <td class="num-col">&minus;0.032 /<br>+0.207</td>
                   <td class="num-col">[&minus;0.534, +0.433]<br>[&minus;0.237, +0.665]</td>
-                  <td class="num-col">0.896 /<br>0.369</td>
+                  <td class="num-col">0.897 /<br>0.377</td>
                   <td class="num-col">55.0% /<br>57.5%</td>
                   <td class="num-col"><span class="pill-status pill-gray">Bão hòa dung lượng<br><small style="font-size: 0.85em; font-weight: normal;">(~1.9M params)</small></span></td>
                 </tr>
@@ -1431,7 +1431,7 @@
                 <div class="vis-card vis-highlight">
                   <div class="vis-header">4. DarkIR-m [CVPR25 Ref]</div>
                   <img src="assets/0010_darkir_m_cvpr25.png" alt="DarkIR-m Blur" class="vis-img">
-                  <div class="vis-metric" style="color: #065F46;">Trần tham chiếu (Mean: 27.72 dB)</div>
+                  <div class="vis-metric" style="color: #065F46;">Trần tham chiếu (Mean: 27.37 dB)</div>
                 </div>
               </div>
             </div>
@@ -1481,8 +1481,8 @@
               <h3 class="acad-card-title" style="font-size: 27px; margin-bottom: 14px;">Bản Chất Sai Số &amp; Hội Tụ</h3>
               <ul class="acad-list" style="gap: 16px;">
                 <li style="font-size: 22px; line-height: 1.4;"><strong>Hội tụ ổn định qua cả v3 &amp; v4:</strong> Lịch trình Cosine 70 epochs cố định giúp cả 3 mô hình hội tụ mượt mà, sai lệch giữa <code>final.pt</code> và <code>best.pt</code> chỉ $\le 0.07\text{ dB}$.</li>
-                <li style="font-size: 22px; line-height: 1.4;"><strong>Lệch sáng toàn cục (LOLv2):</strong> Chuẩn hóa theo độ sáng GT giúp PSNR tăng vọt <strong>+5.30 &rarr; +6.15 dB</strong> ($\text{PSNR}_{\text{gt-mean}} \approx 26.5\text{–}27.1\text{ dB}$).</li>
-                <li style="font-size: 22px; line-height: 1.4;"><strong>Bất định phơi sáng (Nikon):</strong> Đưa 1,000 ảnh Nikon vào train ở v4 vẫn duy trì khoảng cách $\text{PSNR}_{\text{gt-mean}} - \text{PSNR}$ ở mức <strong>+6.41 dB</strong>.</li>
+                <li style="font-size: 22px; line-height: 1.4;"><strong>Lệch sáng toàn cục (LOLv2):</strong> Chuẩn hóa theo độ sáng GT giúp PSNR tăng vọt <strong>+5.30 &rarr; +6.15 dB</strong> ($\text{PSNR}_{\text{gt-mean}} \approx 26.4\text{–}27.1\text{ dB}$).</li>
+                <li style="font-size: 22px; line-height: 1.4;"><strong>Bất định phơi sáng (Nikon):</strong> Đưa 1,000 ảnh Nikon vào train ở v4 vẫn giữ khoảng cách $\text{PSNR}_{\text{gt-mean}} - \text{PSNR}$ ở mức <strong>+1.47 &rarr; +1.61 dB</strong> (<code>lum_abs_err</code> $19.8\text{–}22.1$, PSNR không cải thiện).</li>
                 <li style="font-size: 22px; line-height: 1.4;"><strong>Độ nét chi tiết:</strong> <code>sharp_ratio</code> của U-Net (0.285–0.304) cao hơn Edge (0.170–0.221), khôi phục biên cạnh rõ nét hơn.</li>
               </ul>
             </div>
@@ -1580,7 +1580,7 @@
               <span class="acad-card-tag">Mô hình Học sâu &amp; Tập dữ liệu</span>
               <h3 class="acad-card-title">1. Kiến Trúc &amp; Benchmark</h3>
               <ul class="acad-list" style="gap: 18px;">
-                <li style="font-size: 26px;"><strong>[1] DarkIR:</strong> C. Feijoo <em>et al.</em>, "DarkIR: Robust Low-Light Image Restoration," <em>IEEE/CVF CVPR</em>, 2025.</li>
+                <li style="font-size: 26px;"><strong>[1] DarkIR:</strong> D. Feijoo <em>et al.</em>, "DarkIR: Robust Low-Light Image Restoration," <em>IEEE/CVF CVPR</em>, 2025.</li>
                 <li style="font-size: 26px;"><strong>[2] U-Net:</strong> O. Ronneberger <em>et al.</em>, "U-Net: Convolutional Networks for Biomedical Image Segmentation," <em>MICCAI</em>, 2015.</li>
                 <li style="font-size: 26px;"><strong>[3] LEDNet / LOL-Blur:</strong> S. Zhou <em>et al.</em>, "LEDNet: Joint Low-Light Enhancement and Deblurring in the Dark," <em>ECCV</em>, 2022.</li>
                 <li style="font-size: 26px;"><strong>[4] LOL-v2:</strong> W. Yang <em>et al.</em>, "Sparse Gradient Regularized Deep Retinex Network for Robust LLIE," <em>IEEE TIP</em>, 2021.</li>

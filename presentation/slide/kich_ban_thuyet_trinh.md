@@ -186,7 +186,7 @@ Em kế thừa khung này, rồi thu nhỏ xuống còn khoảng 1,9 triệu tha
 **[Lời nói]**
 Mô hình thứ ba là một **thí nghiệm cắt bỏ (ablation)**: giữ nguyên DarkIR-Edge nhưng tắt nhánh FFT. Số tham số giảm **22,3%**, còn 1,495 triệu. Nếu FFT thực sự quan trọng thì bản này phải kém hơn rõ.
 
-**Hàm mất mát** là tổng của nhiều thành phần: sai số điểm ảnh L1, cộng với mất mát SSIM để giữ cấu trúc, mất mát màu để giữ tông màu, và mất mát phụ ở đầu giám sát. Ở v4, em thêm mất mát biên cạnh và mất mát miền tần số.
+**Hàm mất mát** giữ nguyên công thức bốn thành phần cho cả hai giai đoạn v3 và v4: sai số điểm ảnh L1, cộng với 0,2 mất mát SSIM để giữ cấu trúc, 0,1 mất mát góc màu có mặt nạ để giữ tông màu, và 0,5 mất mát phụ ở đầu giám sát bottleneck. Ở v4, em không đổi hàm mất mát mà chỉ mở rộng kho dữ liệu và dùng bộ lấy mẫu QuotaSampler.
 
 **Huấn luyện** dùng AdamW, tốc độ học giảm theo cosine, EMA 0,999 để làm mượt trọng số. Có hai điểm quan trọng về phương pháp luận.
 Một: em **huấn luyện cố định 70 epoch và tắt early stopping**. Vì ở bản trước, mô hình dừng sớm ở các epoch khác nhau nên so sánh không công bằng.
@@ -241,7 +241,7 @@ Ngoài ba độ đo trên, em còn dùng vài độ đo chẩn đoán, như sai 
 
 **Hai, so giữa ba mạng CNN.** Ở v3, U-Net đạt **21,31**, DarkIR-Edge **21,10**, no-FFT **21,00**. Ở v4, cả ba nằm trong khoảng **21,0 đến 21,1**. Chênh lệch rất nhỏ, và sau đây em sẽ cho thấy về mặt thống kê gần như **hòa**.
 
-**Ba, so với DarkIR-m chính thức.** Trên toàn bộ 190 ảnh, DarkIR-m đạt 20,96, gần như bằng các mô hình của em. Tuy nhiên ở **riêng miền blur**, DarkIR-m đạt **27,4 đến 27,7 dB**, cao hơn hẳn mô hình của em khoảng 23,5 đến 24. Tức là khử mờ là chỗ mô hình nhỏ còn yếu.
+**Ba, so với DarkIR-m chính thức.** Trên toàn bộ 190 ảnh, DarkIR-m đạt 20,96, gần như bằng các mô hình của em. Tuy nhiên ở **riêng miền blur**, DarkIR-m đạt **27,37 dB**, cao hơn hẳn mô hình của em khoảng 23,5 đến 24. Tức là khử mờ là chỗ mô hình nhỏ còn yếu.
 
 **[Lưu ý]** Nếu bị hỏi: bảng có ± là độ lệch giữa 2 seed.
 
@@ -263,7 +263,7 @@ Với chênh lệch nhỏ như vậy, ta cần hỏi: _đây là khác biệt th
 
 - DarkIR-Edge trừ U-Net: ở v3 là −0,21 dB, khoảng tin cậy từ −0,53 đến +0,13; ở v4 là −0,06 dB, khoảng từ −0,36 đến +0,23. **Cả hai đều chứa 0, tức hòa thống kê.** Riêng ở v3, kiểm định Wilcoxon cho p bằng 0,028, hơi nghiêng về U-Net, em xin nói rõ để trung thực.
 - DarkIR-Edge trừ no-FFT: cũng chứa 0 ở cả hai giai đoạn. Kết luận: **nhánh FFT không cho thấy lợi ích đo được ở quy mô này**.
-- Dòng dưới là so sánh v4 với v3. Em đặt ra các quy tắc trước, ví dụ nếu thêm dữ liệu làm giảm PSNR trên LOLv2 và Huawei quá 0,3 dB thì coi là "vi phạm". Kết quả: **U-Net bị vi phạm** trên hai miền này, còn miền blur **không cải thiện**, em gọi là _bão hòa dung lượng_.
+- Dòng dưới là so sánh v4 với v3. Em đặt ra các quy tắc trước, ví dụ nếu thêm dữ liệu làm giảm PSNR trên LOLv2 và Huawei quá 0,3 dB thì coi là "vi phạm". Kết quả: **cả ba mô hình đều vi phạm** ngưỡng bảo vệ này (riêng U-Net giảm có ý nghĩa thống kê −0,41 dB), còn miền blur **không cải thiện**, em gọi là _bão hòa dung lượng_.
 
 ---
 
@@ -292,7 +292,7 @@ Em muốn nhấn mạnh: **đây chỉ là một ảnh**. Xếp hạng trên m�
 
 **[Lời nói]**
 Đây là ảnh vừa tối vừa nhòe. Cả hai mạng đều sáng lên, nhưng biên cạnh, ví dụ nét chữ, vẫn còn mờ. Cột bên phải là DarkIR-m chính thức, rõ nét hơn.
-Về trung bình, DarkIR-m đạt khoảng **27,4 đến 27,7 dB** trên miền blur, còn mô hình của em chỉ đạt khoảng **23,5 đến 24 dB**.
+Về trung bình, DarkIR-m đạt **27,37 dB** trên miền blur, còn mô hình của em chỉ đạt khoảng **23,5 đến 24 dB**.
 Điều quan trọng: em tăng dữ liệu blur từ 400 lên 1.858 ảnh mà PSNR **gần như không đổi**. Điều này gợi ý nút thắt không phải là dữ liệu mà là **dung lượng mô hình**: 1,9 triệu tham số là chưa đủ để học khử mờ tốt. Đây là giả thuyết em rút ra từ kết quả, chứ chưa kiểm chứng riêng.
 
 ---
@@ -411,7 +411,7 @@ Phần trình bày của em đến đây là hết. **Em xin chân thành cảm 
 5. **Nikon ở v3 là zero-shot, ở v4 là in-domain, so sánh có công bằng không?**
    _Test set giữ cố định 190 ảnh cho cả hai giai đoạn, và em ghi rõ sự khác biệt này khi so v4 với v3._
 6. **Vì sao DarkIR-m tốt hơn trên blur?**
-   _DarkIR-m là mô hình lớn hơn (khoảng 5,5 triệu tham số theo slide) và được huấn luyện trên dữ liệu lớn hơn, nên em chỉ dùng làm trần tham chiếu, không so cùng ngân sách._
+   _DarkIR-m là mô hình lớn hơn (3,32 triệu tham số đo trên checkpoint PyTorch, gấp 1,73 lần DarkIR-Edge) và được huấn luyện chuyên biệt trên dữ liệu lớn hơn, nên em chỉ dùng làm trần tham chiếu, không so cùng ngân sách._
 7. **Ý nghĩa thực tế? Chạy trên điện thoại được không?**
    _U-Net gọn đạt khoảng 75 FPS ở 600×400 trên GPU L4. Em chưa đo trên thiết bị di động nên chưa tuyên bố thời gian thực trên thiết bị biên._
 8. **PSNR 21 dB có cao không?**
@@ -422,4 +422,4 @@ Phần trình bày của em đến đây là hết. **Em xin chân thành cảm 
 ---
 
 > [!WARNING]
-> Một số số liệu trong script (ví dụ DarkIR-m trên blur 27,4/27,7 dB, LPIPS 0,233, các con số v4) được lấy từ bản slide hiện tại. Trước khi thuyết trình, hãy rà lại với `colab-results/*/results_latest/table_main.csv`. Ngoài ra, slide 19, 21, 22 đang ghi sai vài tỷ lệ dữ liệu (xem báo cáo `presentation/report/Danh_Gia_Slide_Theo_Phieu_Cham_Diem.md`); script này đã dùng số **đúng** (blur 400 → 1.858, tăng ~4,2× tổng train).
+> Các số liệu trong script (bao gồm DarkIR-m trên blur 27,37 dB, LPIPS 0,233, hàm mất mát 4 thành phần ở v3/v4 và các con số v4) đã được đối chiếu trực tiếp với CSV và notebook gốc trong `colab-results/`. Ngoài ra, tổng số lượng dữ liệu đã dùng số **đúng** (blur 400 → 1.858, tăng 4,24× tổng train từ 1.600 lên 6.777).

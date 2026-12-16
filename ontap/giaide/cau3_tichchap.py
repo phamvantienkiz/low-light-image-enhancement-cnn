@@ -48,9 +48,9 @@ X = [
 
 # Bộ lọc K (hỗ trợ ma trận vuông kích thước lẻ: 3x3, 5x5... và cả số thực)
 K = [
-    [-1, -3, -1],
-    [ 0,  0,  0],
-    [ 1,  3,  1],
+    [0.1, 0.2, 0.2],
+    [ 0,  -1,  0],
+    [ 0.2,  0.2,  0.1],
 ]
 
 # Đặt True nếu đề nói ảnh kết quả là ảnh mức xám 8-bit (làm tròn nguyên & kẹp [0, 255])
