@@ -18,9 +18,9 @@ Phục hồi ảnh thiếu sáng kèm mờ chuyển động là bài toán ngh�
 
 ## 1. Giới Thiệu (Introduction)
 
-Ảnh chụp trong điều kiện ánh sáng yếu chịu suy giảm tín hiệu do mật độ photon tới cảm biến thấp [1, 2, 3]. Tăng ISO hoặc kéo dài thời gian phơi sáng để bù độ sáng làm phát sinh đồng thời dải động hẹp, nhiễu hạt cảm biến, lệch màu phi tuyến và mờ nhòe chuyển động [1, 2, 3]. Khôi phục độ sáng, cấu trúc bề mặt và biên cạnh từ một ảnh thiếu sáng đơn lẻ là bài toán nền tảng cho nhiếp ảnh tính toán và các tác vụ thị giác máy tính ở môi trường thiếu sáng [3, 4].
+Ảnh chụp trong điều kiện ánh sáng yếu bị suy giảm tín hiệu do mật độ photon tới cảm biến thấp [1, 2, 3]. Tăng ISO hoặc kéo dài thời gian phơi sáng để bù độ sáng làm phát sinh đồng thời các dải động hẹp, nhiễu hạt cảm biến, lệch màu phi tuyến và mờ nhòe chuyển động [1, 2, 3]. Khôi phục độ sáng, cấu trúc bề mặt và biên cạnh từ một ảnh thiếu sáng đơn lẻ là bài toán nền tảng cho nhiếp ảnh tính toán và các tác vụ thị giác máy tính ở môi trường thiếu sáng [3, 4].
 
-Các kiến trúc Transformer và mạng phục hồi đa giai đoạn đạt điểm số cao trên nhiều tập chuẩn, nhưng chi phí tính toán bậc hai theo độ phân giải và dung lượng tham số lớn gây cản trở khi triển khai trên phần cứng giới hạn tài nguyên [3, 4]. Feijoo et al. [1] đề xuất `DarkIR` (CVPR 2025), kết hợp khối biến đổi Fourier hai chiều `FreMLP` tại bộ mã hóa để xử lý độ sáng toàn cục và tích chập chiều sâu giãn nở đa tỉ lệ `Di-SpAM` tại bộ giải mã để mở rộng trường tiếp nhận khử mờ. Trong các hướng bổ trợ cho mạng nhẹ, Yan et al. [5] phân tích tách biệt cường độ – sắc độ bằng không gian HVI (`HVI-CIDNet`), còn Sharif et al. [4] dùng cổng kết nối tắt dư (`Edge-LLIE`) để điều biến đặc trưng tầng nông.
+Các kiến trúc Transformer và mạng phục hồi đa giai đoạn đạt điểm số cao trên nhiều tập chuẩn, nhưng chi phí tính toán bậc hai theo độ phân giải và dung lượng tham số lớn gây cản trở khi triển khai trên phần cứng giới hạn tài nguyên [3, 4]. Feijoo et al. [1] đề xuất `DarkIR` (CVPR 2025), kết hợp khối biến đổi Fourier hai chiều `FreMLP` trong bộ mã hóa để xử lý độ sáng toàn cục và tích chập chiều sâu giãn nở đa tỉ lệ `Di-SpAM` trong bộ giải mã để mở rộng trường tiếp nhận khử mờ. Trong các hướng bổ trợ cho mạng nhẹ, Yan et al. [5] phân tích tách biệt cường độ – sắc độ bằng không gian HVI (`HVI-CIDNet`), còn Sharif et al. [4] dùng cổng kết nối tắt dư (`Edge-LLIE`) để điều biến đặc trưng tầng nông.
 
 Trong công trình gốc [1], `DarkIR-m` có `3.31M` tham số công bố (`3,321,638` tham số đo trên checkpoint PyTorch) và được huấn luyện riêng biệt theo từng tập dữ liệu. Khi đặt bài toán dưới ràng buộc ngân sách $\le 2.0\text{M}$ tham số và dùng một bộ trọng số duy nhất cho nhiều miền cảm biến (DSLR tĩnh, điện thoại thông minh, ảnh thiếu sáng kèm mờ chuyển động), nghiên cứu này khảo sát ba câu hỏi thực nghiệm:
 
@@ -38,7 +38,7 @@ Trong công trình gốc [1], `DarkIR-m` có `3.31M` tham số công bố (`3,32
 ## 2. Các Công Trình Liên Quan (Related Work)
 
 ### 2.1. Phương pháp cổ điển và mạng CNN trong tăng cường ảnh thiếu sáng
-Các thuật toán truyền thống chỉnh trực tiếp phân bố cường độ sáng bằng biến đổi điểm ảnh như Hiệu chỉnh Gamma ($\gamma$-correction), cân bằng lược đồ sáng cục bộ giới hạn độ tương phản `CLAHE` [7], hoặc phân tách phản xạ – chiếu sáng theo lý thuyết Retinex [8] như `MSRCR` [9]. Chi phí tính toán của nhóm này thấp, nhưng thiếu ngữ cảnh không gian để xử lý mờ chuyển động và dễ khuếch đại nhiễu hạt ở vùng tối.
+Các thuật toán truyền thống điều chỉnh trực tiếp phân bố cường độ sáng bằng biến đổi điểm ảnh như Hiệu chỉnh Gamma ($\gamma$-correction), cân bằng lược đồ sáng (Histogram) cục bộ giới hạn độ tương phản `CLAHE` [7], hoặc phân tách phản xạ – chiếu sáng theo lý thuyết Retinex [8] như `MSRCR` [9]. Chi phí tính toán của nhóm này thấp, nhưng thiếu ngữ cảnh không gian để xử lý mờ chuyển động và dễ khuếch đại nhiễu hạt ở vùng tối.
 
 Sự ra đời của các tập ảnh ghép cặp thực tế gồm `LOL` (v1) [10], `LOL-v2` [11], `LSRW` [12] và `LOL-Blur` [2] thúc đẩy các mô hình học sâu đầu-cuối. Kiến trúc `U-Net` [6] giữ vai trò xương sống phổ biến nhờ kết nối tắt hợp nhất đặc trưng ngữ nghĩa tầng sâu với chi tiết biên cạnh tầng nông. Tổng kết cuộc thi NTIRE 2024 [3] ghi nhận bài toán cân bằng giữa dung lượng nhẹ, độ trung thực cấu trúc (PSNR, SSIM) và chất lượng cảm nhận (LPIPS) trên đa điều kiện chiếu sáng vẫn còn bỏ ngỏ. `Edge-LLIE` [4] bổ sung cơ chế cổng điều biến dư trên các đường kết nối tắt của mạng dạng U-Net nhằm tiết chế nhiễu cảm biến từ tầng mã hóa nông.
 
@@ -68,48 +68,8 @@ Trong đó, $\mathbf{k}$ là nhân làm mờ chuyển động và $\otimes$ là 
 
 `DarkIR-Edge` kế thừa cấu trúc phân cấp bất đối xứng 3 tầng giảm mẫu của `DarkIR` [1] với số khối mã hóa `[1, 2, 3]`, tầng đáy gồm `2` khối `EBlock` và `2` khối `DBlock`, cùng số khối giải mã `[3, 1, 1]`. Để giảm tổng tham số từ `3,321,638` của `DarkIR-m` ($C=32$) xuống dưới ngưỡng `2.0M`, độ rộng kênh cơ sở được đặt ở **$C = 24$** (số kênh qua các tầng: `24 -> 48 -> 96 -> 192`). Mô hình kết hợp kênh tiên nghiệm `Max-RGB` ở đầu vào (gợi ý từ [5, 8]), khối `SimpleGate` và `SCA` từ `NAFNet` [15], các khối `EBlock`/`FreMLP`/`DBlock` từ `DarkIR` [1], và cổng lọc `GatedSkip` từ `Edge-LLIE` [4] (Hình 1).
 
-```mermaid
-flowchart LR
-    subgraph InputStage["1. Dau vao & Tien nghiem Do roi"]
-        InRGB["Anh thieu sang I_in (3xHxW)"] --> Pad["Dem phan xa boi so 8"]
-        Pad --> Imax["Ghep kenh I_max = max(R,G,B)"]
-        Imax --> Intro["Conv 3x3 (4 -> 24)"]
-    end
-
-    subgraph EncStage["2. Bo Ma Hoa (EBlock + FreMLP)"]
-        Intro --> E1["Tang 1: 1xEBlock (C=24)"]
-        E1 --> D1["Conv 2x2, s=2 (24->48)"]
-        D1 --> E2["Tang 2: 2xEBlock (C=48)"]
-        E2 --> D2["Conv 2x2, s=2 (48->96)"]
-        D2 --> E3["Tang 3: 3xEBlock (C=96)"]
-        E3 --> D3["Conv 2x2, s=2 (96->192)"]
-    end
-
-    subgraph BotStage["3. Tang Day (Hp/8 x Wp/8, C=192)"]
-        D3 --> MEnc["2xEBlock (C=192)"]
-        MEnc --> Side["Side Conv 3x3 (192->3) -> L_side"]
-        MEnc --> MDec["2xDBlock d=(1,4,9) (C=192)"]
-        MDec --> BotAdd["X_bot = DBlocks(X_light) + X_light"]
-    end
-
-    subgraph DecStage["4. Bo Giai Ma (DBlock + GatedSkip)"]
-        BotAdd --> U3["Conv 1x1 + PixelShuffle(2) (192->96)"]
-        E3 -.->|"GatedSkip (C=96)"| U3
-        U3 --> Dec3["Tang 3: 3xDBlock (C=96)"]
-        Dec3 --> U2["Conv 1x1 + PixelShuffle(2) (96->48)"]
-        E2 -.->|"GatedSkip (C=48)"| U2
-        U2 --> Dec2["Tang 2: 1xDBlock (C=48)"]
-        Dec2 --> U1["Conv 1x1 + PixelShuffle(2) (48->24)"]
-        E1 -.->|"GatedSkip (C=24)"| U1
-        U1 --> Dec1["Tang 1: 1xDBlock (C=24)"]
-    end
-
-    subgraph OutStage["5. Dau ra Phan du"]
-        Dec1 --> End["Conv 3x3 (24->3)"]
-        End --> ResAdd["Cong tat toan cuc: I_hat = (End(X) + I_pad)[:, :, :H, :W]"]
-    end
-```
-*Hình 1: Kiến trúc `DarkIR-Edge` ($C=24$, `1,924,038` tham số).*
+![Kiến trúc DarkIR-Edge (C=24, 1,924,038 tham số) và các khối cấu trúc cốt lõi](figures/fig1_darkir_edge_architecture.png)
+*Hình 1: Kiến trúc tổng thể `DarkIR-Edge` ($C=24$, `1,924,038` tham số) và cơ chế bên trong các khối `EBlock`+`FreMLP` (đánh dấu vùng cắt bỏ ở `no-FFT`), `DBlock` (`Di-SpAM`) và `GatedSkip`.*
 
 #### A. Đệm phản xạ và kênh tiên nghiệm `Max-RGB`
 Ảnh đầu vào $I_{\text{in}} \in \mathbb{R}^{B \times 3 \times H \times W}$ được đệm phản xạ (`reflection padding`) thành $I_{\text{pad}}$ có kích thước $(H_p, W_p)$ chia hết cho 8. Bản đồ độ rọi cực đại $I_{\max}$ được tính tại từng điểm ảnh và ghép vào kênh thứ tư trước lớp tích chập mở đầu $\text{Conv}_{3\times 3}(4 \to 24)$:
@@ -193,7 +153,7 @@ Giao thức chống rò rỉ dữ liệu gồm bốn quy tắc:
 4. **Hạng mục ngoài phân chia đã bỏ qua (`Real-LOLBlur`):** Quy tắc đăng ký trước `v4` dự kiến đánh giá mô tả không tham chiếu (`NIQE/NRQM/MUSIQ`) trên `482` ảnh `Real-LOLBlur`, nhưng thư mục dữ liệu không có mặt trên môi trường Colab nên bước này đã bị bỏ qua tự động tại runtime.
 
 ### 5.2. Chi tiết cài đặt & Tối ưu hóa
-Toàn bộ 12 lượt huấn luyện và đo hiệu năng chạy trên môi trường Google Colab (Python 3.13 (xác định từ đường dẫn thư viện `python3.13/dist-packages` trong output runtime; notebook không in số phiên bản phụ), `PyTorch 2.11.0+cu130`, `AMP FP16` với `GradScaler`, GPU **NVIDIA L4**; RAM hệ thống `53.0 GB` ở `v4`). Các thư viện chính gồm `torch`, `torch.fft`, `FlopCounterMode`, `lpips` (`net='alex'`), `skimage` (`structural_similarity`, `rgb2lab`, `deltaE_ciede2000`), `scipy.stats`, `cv2`, `huggingface_hub` và `psutil`.
+Toàn bộ 12 lượt huấn luyện và đo hiệu năng chạy trên môi trường Google Colab (Python 3.13, `PyTorch 2.11.0+cu130`, `AMP FP16` với `GradScaler`, GPU **NVIDIA L4**; RAM hệ thống `53.0 GB` ở `v4`). Các thư viện chính gồm `torch`, `torch.fft`, `FlopCounterMode`, `lpips` (`net='alex'`), `skimage` (`structural_similarity`, `rgb2lab`, `deltaE_ciede2000`), `scipy.stats`, `cv2`, `huggingface_hub` và `psutil`.
 
 - **Tăng cường dữ liệu & Nạp dữ liệu:** Mẫu huấn luyện cắt ngẫu nhiên kích thước $256 \times 256$, kèm lật ngang ($p=0.5$) và lật dọc ($p=0.5$). **Không chạy phép xoay $90^\circ$ (`rot90`).** Ở `v3`, dữ liệu nạp bộ nhớ đệm RAM (`~4.97 GB`). Ở `v4`, hệ thống dùng cơ chế lai RAM/SSD: nạp sẵn `lolv2` (`0.92 GB`), `nikon` (`3.69 GB`) và `lolv2syn` (`0.80 GB`) vào bộ nhớ đệm RAM (`5.40 GB`; RAM hệ thống sử dụng `9.91–9.94 / 53.0 GB`, `20.2%`), còn `blur` và `huawei` đọc lười từ SSD (`lazy = True`).
 - **Tối ưu hóa & Hạt giống:** Early Stopping bị tắt. Mọi lượt chạy cố định `70` epochs với `AdamW` ($\beta_1=0.9, \beta_2=0.999$, `weight_decay = 1e-4`), `batch_size = 8` và cắt chuẩn gradient `1.0`. Lịch `CosineAnnealingLR` cập nhật từng bước từ $2 \times 10^{-4}$ xuống $10^{-6}$ (`28,000` bước ở `v3`; `42,000` bước ở `v4`), kèm trọng số EMA (`decay = 0.999`, warmup `min(0.999, (1+n)/(10+n))`). Mỗi kiến trúc chạy 2 hạt giống (`seed = 42` và `seed = 123`). Tại `v4`, cấu hình ban đầu ở Cell 1 để `darkir_edge_nofft_seeds = []`, nhưng Cell 18 ghi đè `RUN_NOFFT_ABLATION = True` để huấn luyện và đánh giá đủ hai hạt giống `[42, 123]`.
@@ -202,14 +162,17 @@ Toàn bộ 12 lượt huấn luyện và đo hiệu năng chạy trên môi trư
 ### 5.3. Độ đo & Quy tắc thống kê đăng ký trước
 Đánh giá chính thức thực hiện trên trọng số EMA cuối kỳ (`final.pt`, epoch 70) bằng ba độ đo: **PSNR (dB $\uparrow$)**, **SSIM ($\uparrow$)** [13] và **LPIPS (AlexNet $\downarrow$)** [14], báo cáo cả **Pooled** (`190` ảnh) và **Macro** (trung bình 4 miền). Để chẩn đoán cơ chế, hệ thống tính thêm `psnr_gtmean` (PSNR sau khi nhân vô hướng đưa độ sáng trung bình khớp GT) và Khoảng trống độ sáng ($\text{Illumination Gap} = \text{PSNR}_{\text{gt-mean}} - \text{PSNR}$). Nhóm chỉ số phụ trên kênh Y BT.601 thang `[0, 255]` gồm `lum_bias`, `lum_abs_err`, `lum_emd`, `sharp_ratio` (tỷ số phương sai Laplacian), `CIEDE2000`, `dark10_mae` và `bright10_mae`.
 
-Quy tắc kết luận thống kê được khóa trước khi chạy huấn luyện `v3` và `v4`:
-1. Với mỗi ảnh test, điểm số lấy trung bình qua 2 hạt giống trước khi tính hiệu ghép cặp $\Delta_i = \text{PSNR}_{A,i} - \text{PSNR}_{B,i}$. Khoảng tin cậy **95% Bootstrap CI** tính bằng phương pháp phân vị (`percentile`) qua **`2,000` lần lấy mẫu lại** (`MASTER_SEED = 42`), đi kèm `paired t-test` ($p_t$) và `Wilcoxon signed-rank test` ($p_W$) hai phía ($\alpha = 0.05$).
+Quy tắc kết luận thống kê và toàn bộ luồng thực nghiệm hai giai đoạn được khóa trước khi chạy huấn luyện `v3` và `v4` (Hình 2):
+1. Với mỗi ảnh test, lấy điểm số trung bình qua 2 hạt giống trước khi tính hiệu ghép cặp $\Delta_i = \text{PSNR}_{A,i} - \text{PSNR}_{B,i}$. Khoảng tin cậy **95% Bootstrap CI** tính bằng phương pháp phân vị (`percentile`) qua **`2,000` lần lấy mẫu lại** (`MASTER_SEED = 42`), đi kèm `paired t-test` ($p_t$) và `Wilcoxon signed-rank test` ($p_W$) hai phía ($\alpha = 0.05$).
 2. Đối sánh kiến trúc (`v3` và `v4`): Chỉ kết luận một mô hình cao hơn khi 95% CI loại trừ 0. Nếu 95% CI chứa 0, kết luận bắt buộc là **tương đương về mặt thống kê**.
 3. Đối chứng mở rộng `v4 - v3`:
    - **Quy tắc bảo vệ 1 (bắt buộc):** Trên tổ hợp `lolv2 + huawei` (`130` ảnh), cận dưới 95% CI của $\Delta\text{PSNR}(\text{v4}-\text{v3})$ phải đạt $\text{CI}_{\text{lo}} \ge -0.3\text{ dB}$.
    - **Quy tắc 2:** `nikon` (`20` ảnh) gắn nhãn `zero-shot` ở `v3` và `in-domain` ở `v4`, không dùng để kết luận `v4` tốt hơn `v3`.
    - **Quy tắc 3:** Miền `blur` (`40` ảnh) chỉ được công nhận cải thiện khi 95% CI loại trừ 0 theo chiều dương và đạt Quy tắc 1.
    - **Quy tắc 5 (chọn trọng số Demo):** Chọn phiên bản đạt Quy tắc 1 có PSNR trung bình trên `lolv2 + huawei` cao hơn. Nếu không đạt hoặc hòa mà `blur` không cải thiện có ý nghĩa, giữ trọng số `v3`.
+
+![Lưu đồ quy trình thực nghiệm hai giai đoạn (v3 -> v4) và quy tắc quyết định đăng ký trước](figures/fig2_experimental_protocol.png)
+*Hình 2: Lưu đồ quy trình thực nghiệm hai giai đoạn (`v3` $\to$ `v4`), kiểm soát chống rò rỉ dữ liệu và cổng quyết định theo Quy tắc 1–5 đăng ký trước.*
 
 ### 5.4. Kết quả định lượng chính
 
@@ -241,7 +204,7 @@ Các xu hướng chính từ Bảng 2:
 
 ### 5.5. RQ1 & RQ2: Kiểm định thống kê giữa các kiến trúc
 
-Bảng 3 trình bày các phép kiểm định ghép cặp cho hai câu hỏi RQ1 (`DarkIR-Edge - Standard U-Net`) và RQ2 (`DarkIR-Edge - no-FFT`).
+Bảng 3 và Hình 3a–b trình bày các phép kiểm định ghép cặp cho hai câu hỏi RQ1 (`DarkIR-Edge - Standard U-Net`) và RQ2 (`DarkIR-Edge - no-FFT`).
 
 **Bảng 3: Kiểm định thống kê ghép cặp $\Delta\text{PSNR} = \text{PSNR}_A - \text{PSNR}_B$ trên 190 ảnh kiểm thử (Trung bình 2 seeds)**
 
@@ -263,7 +226,7 @@ Bảng 3 trình bày các phép kiểm định ghép cặp cho hai câu hỏi RQ
 
 ### 5.6. RQ3: Tác động của mở rộng dữ liệu đa miền (`v4` vs `v3`)
 
-Bảng 4 đối chiếu kiểm định xuyên giai đoạn $\Delta = \text{PSNR}_{\text{v4}} - \text{PSNR}_{\text{v3}}$ theo từng quy tắc đăng ký trước. Cần lưu ý rằng thiết kế `v4` thay đổi đồng thời cả quy mô dữ liệu (`1,600 -> 6,777`) và số bước cập nhật (`28,000 -> 42,000`, `+50%`), nên kết quả phản ánh tác động kết hợp của cả gói mở rộng này.
+Bảng 4 và Hình 3c đối chiếu kiểm định xuyên giai đoạn $\Delta = \text{PSNR}_{\text{v4}} - \text{PSNR}_{\text{v3}}$ theo từng quy tắc đăng ký trước. Cần lưu ý rằng thiết kế `v4` thay đổi đồng thời cả quy mô dữ liệu (`1,600 -> 6,777`) và số bước cập nhật (`28,000 -> 42,000`, `+50%`), nên kết quả phản ánh tác động kết hợp của cả gói mở rộng này.
 
 **Bảng 4: Kiểm định thống kê xuyên giai đoạn $\Delta\text{PSNR} = \text{PSNR}_{\text{GĐ II (v4)}} - \text{PSNR}_{\text{GĐ I (v3)}}$**
 
@@ -288,9 +251,12 @@ Bảng 4 đối chiếu kiểm định xuyên giai đoạn $\Delta = \text{PSNR}
 
 Quy tắc 1 không đạt ở cả 3 mô hình. Cận dưới 95% CI trên `lolv2 + huawei` là `-0.519 dB` (`DarkIR-Edge`), `-0.765 dB` (`Standard U-Net`) và `-0.369 dB` (`no-FFT`), đều thấp hơn ngưỡng `-0.3 dB`. Quy tắc 2 (`nikon`) không ghi nhận cải thiện khi thêm `1,000` ảnh Nikon vào kho huấn luyện. Quy tắc 3 (`blur`) không đạt ở cả 3 mô hình vì 95% CI đều chứa 0. Tuân thủ Quy tắc 5 đăng ký trước, **bộ trọng số Giai đoạn I (`v3`) được giữ làm trọng số chính thức cho Demo**. `Standard U-Net` được chọn làm mô hình mặc định nhờ PSNR tương đương `DarkIR-Edge` và tốc độ suy luận FP32 trên L4 nhanh hơn `2.40×–2.42×`.
 
+![Biểu đồ rừng 95% Bootstrap CI cho RQ1, RQ2 và RQ3](figures/fig3_statistical_forest_ci.png)
+*Hình 3: Biểu đồ rừng khoảng tin cậy 95% Bootstrap CI (`2,000` lần lấy mẫu lại, trung bình 2 seeds trên 190 ảnh kiểm thử) cho (a) RQ1 (`DarkIR-Edge` trừ `Standard U-Net`), (b) RQ2 (`DarkIR-Edge` trừ `no-FFT`) và (c) RQ3 (`v4 - v3`) kèm ngưỡng bảo vệ Quy tắc 1 (`-0.3 dB`).*
+
 ### 5.7. Phân tích chẩn đoán độ sáng & cơ chế suy thoái
 
-Bảng 5 tổng hợp các chỉ số chẩn đoán thăm dò (`diagnostic_gtmean.csv`, `table_extra.csv`). Các phân tích dưới đây không hiệu chỉnh đa kiểm định và dùng phương sai Laplacian như đại lượng xấp xỉ độ nét.
+Bảng 5 và Hình 4 tổng hợp các chỉ số chẩn đoán thăm dò (`diagnostic_gtmean.csv`, `table_extra.csv`). Các phân tích dưới đây không hiệu chỉnh đa kiểm định và dùng phương sai Laplacian như đại lượng xấp xỉ độ nét.
 
 **Bảng 5: Phân tích `Illumination Gap`, độ lệch chói (`lum_bias`), độ nét (`sharp_ratio`) và sai số vùng tối (`dark10_mae`)**
 
@@ -314,6 +280,9 @@ Ba cơ chế chính được ghi nhận từ Bảng 5:
 2. **Bão hòa dung lượng khử mờ & độ sắc nét `sharp_ratio`:** Kiểm định ghép cặp trên `sharp_ratio` toàn tập kiểm thử cho thấy `Standard U-Net` giữ độ nét cao hơn `DarkIR-Edge` ở cả `v3` (`0.285` vs `0.170`, $\Delta = -0.116$, 95% CI `[-0.126, -0.105]`, $p_t < 10^{-49}$) và `v4` (`0.304` vs `0.221`, $\Delta = -0.082$, 95% CI `[-0.092, -0.072]`, $p_t < 10^{-36}$). Trên `blur`, tăng dữ liệu gấp `4.65×` trong cùng `150` chuỗi video và thêm `50%` bước huấn luyện chỉ nâng `psnr_gtmean` lên `+0.24` đến `+0.43 dB`. Chỉ số `sharp_ratio` vẫn dừng ở `0.192–0.224`.
 3. **Vùng tối sâu (`dark10_mae`) trên LSRW và bất định trên `nikon`:** Trên `nikon`, thêm `1,000` ảnh huấn luyện làm `lum_bias` đổi dấu từ âm sang dương (`-4.76 -> +2.38` ở `DarkIR-Edge`; `-4.98 -> +5.93` ở `U-Net`). Dù vậy, `lum_abs_err` từng ảnh vẫn cao (`19.83–22.07`) nên PSNR không tăng. Trên 10% điểm ảnh tối nhất (`dark10_mae`) ở `v4`, `DarkIR-Edge` đạt sai số thấp hơn `Standard U-Net` ở cả `huawei` (`10.46` vs `11.51`, $\Delta = -1.045$, 95% CI `[-1.925, -0.369]`, $p_t = 0.016$) và `nikon` (`23.53` vs `27.67`, $\Delta = -4.132$, 95% CI `[-6.413, -2.087]`, $p_t = 0.0016$).
 
+![Phân tích Illumination Gap và dịch chuyển độ lệch chói lum_bias từ v3 sang v4](figures/fig4_illumination_diagnostics.png)
+*Hình 4: Chẩn đoán cơ chế đa miền trên 4 tập kiểm thử: (a) PSNR thô so với PSNR chuẩn hóa độ sáng trung bình (`psnr_gtmean`, `Illumination Gap`) và (b) chiều dịch chuyển độ lệch chói `lum_bias` (kênh Y BT.601) từ `v3` sang `v4`.*
+
 ### 5.8. Hiệu năng tính toán
 
 Bảng 6 tổng hợp tham số, GFLOPs không gian (`FlopCounterMode` tại $256 \times 256$) và tài nguyên thực thi trên GPU **NVIDIA L4**. Tốc độ suy luận tại $600 \times 400$ (`batch_size = 1`) đo qua `10` vòng làm nóng + `50` vòng đo có `cuda.synchronize()`, với Peak Inference VRAM ghi nhận ở pha `FP16`. Lưu ý `FlopCounterMode` không đếm toán tử `torch.fft.rfft2`/`irfft2`. Ở pha huấn luyện `v4`, tốc độ và Peak VRAM của `DarkIR-Edge` (`3.61 it/s`, `4,815.9 MB`) và `Standard U-Net` (`13.75 it/s`, `1,471.2 MB`) lấy từ `probe_speed` (Cell 14; Step-0 Peak VRAM tương ứng là `4,793.4 MB` và `1,448.3 MB`). Do Cell 14 bỏ qua `no-FFT`, tốc độ `no-FFT` (`~4.55 it/s`) tính từ tổng thời gian chạy `42,000 / (153.9 * 60)` (bao gồm thời gian validation mỗi 5 epochs), còn VRAM `3,263.8 MB` lấy từ `[Memory Step 0]` ở Cell 18.
@@ -326,20 +295,23 @@ Bảng 6 tổng hợp tham số, GFLOPs không gian (`FlopCounterMode` tại $25
 | **`DarkIR-Edge (no-FFT)`** | **1,495,422** | **7.50** | 27.31 / 27.79 | 36.6 / 36.0 | 21.57 / 21.98 | 46.4 / 45.5 | **220.6 MB** | ~4.55 it/s *(wall-clock)* | 153.9 phút | 3,263.8 MB *(Step 0)* |
 | **`Standard U-Net (base=32)`** | 1,928,483 | 18.45 | **13.23 / 13.37** | **75.6 / 74.8** | **11.55 / 11.81** | **86.5 / 84.6** | 269.7 MB | **13.75 it/s** *(probe)* | **55.4 phút** | **1,471.2 MB** *(probe)* |
 
-Bảng 6 cho thấy sự tách biệt giữa GFLOPs lý thuyết và độ trễ GPU thực tế:
+Bảng 6 và Hình 5 cho thấy sự tách biệt giữa GFLOPs lý thuyết và độ trễ GPU thực tế:
 - `DarkIR-Edge` và `no-FFT` có GFLOPs không gian thấp hơn `Standard U-Net` lần lượt `52.6%` và `59.3%` (`8.75` và `7.50` vs `18.45 GFLOPs`).
 - Trên GPU NVIDIA L4, độ trễ FP32 của `DarkIR-Edge` cao gấp `2.40×–2.42×` so với `Standard U-Net` (`31.71–32.29 ms` vs `13.23–13.37 ms`). Khi huấn luyện `42,000` bước, `Standard U-Net` nhanh hơn `3.75×` (`55.4` vs `207.9` phút) và dùng ít VRAM hơn `3.27×` (`1,471.2` vs `4,815.9 MB`).
 - Nguyên nhân nằm ở cấu trúc toán tử: `Standard U-Net` dùng tích chập đặc `3×3` có cường độ số học cao, phù hợp với nhân cuDNN gộp (GEMM/Winograd). Ngược lại, `DarkIR-Edge` chia nhỏ băng thông bộ nhớ qua nhiều toán tử chiều sâu (`groups = c`), 3 nhánh giãn nở song song `d in {1, 4, 9}`, `SimpleGate`, `LayerNorm2d` ép kiểu FP32 và `rfft2`/`irfft2` thoát khỏi AMP để chạy ở FP32. Loại bỏ `FreMLP` (`no-FFT`) giảm `26.0%` thời gian huấn luyện, `32.2%` VRAM huấn luyện và `~14%` độ trễ suy luận FP32.
 
+![Nghịch lý GFLOPs vs độ trễ GPU NVIDIA L4 và biên đánh đổi LPIPS–độ trễ](figures/fig5_efficiency_tradeoff.png)
+*Hình 5: Hiệu năng phần cứng trên GPU NVIDIA L4: (a) GFLOPs không gian lý thuyết tại $256 \times 256$ (trừ `rfft2`/`irfft2`), (b) độ trễ suy luận thực tế FP32/FP16 tại $600 \times 400$ và (c) biên đánh đổi LPIPS gộp – độ trễ FP32 (`v3` $\to$ `v4`).*
+
 ### 5.9. Kết quả định tính
 
-Hình 2 và Hình 3 minh họa kết quả trực quan trên 4 miền kiểm thử từ trọng số `v3` và `v4`, đặt cạnh `CLAHE`, `DarkIR-m` (CVPR'25) và `Ground Truth`.
+Hình 6 và Hình 7 minh họa kết quả trực quan trên 4 miền kiểm thử từ trọng số `v3` và `v4`, đặt cạnh `CLAHE`, `DarkIR-m` (CVPR'25) và `Ground Truth`.
 
-![So sánh định tính Giai đoạn I (v3) và DarkIR-m trên 4 miền](../../colab-results/llie_project_v3-20261102/llie_project_v3/results_latest/qualitative_with_darkir_m.png)
-*Hình 2: So sánh trực quan các phương pháp ở Giai đoạn I (`v3`) trên 4 mẫu đại diện thuộc `lolv2`, `huawei`, `nikon` và `blur`.*
+![So sánh định tính Giai đoạn I (v3) và DarkIR-m trên 4 miền](figures/fig_qualitative_v3.png)
+*Hình 6: So sánh trực quan các phương pháp ở Giai đoạn I (`v3`) trên 4 mẫu đại diện thuộc `lolv2`, `huawei`, `nikon` và `blur`.*
 
-![So sánh định tính Giai đoạn II (v4) và DarkIR-m trên 4 miền](../../colab-results/llie_project_v4-20261104/llie_project_v4/results_latest/qualitative_with_darkir_m.png)
-*Hình 3: So sánh trực quan các phương pháp ở Giai đoạn II (`v4`) trên cùng 4 mẫu đại diện.*
+![So sánh định tính Giai đoạn II (v4) và DarkIR-m trên 4 miền](figures/fig_qualitative_v4.png)
+*Hình 7: So sánh trực quan các phương pháp ở Giai đoạn II (`v4`) trên cùng 4 mẫu đại diện.*
 
 Quan sát trên các mẫu đại diện khớp với chẩn đoán định lượng:
 - Trên `lolv2` (hàng 1) và `huawei` (hàng 2), `CLAHE` giữ ảnh rất tối, còn `DarkIR-m` tái tạo cấu trúc gọn nhưng thiếu sáng rõ so với `Ground Truth` (`17.59 dB` trên `lolv2`; `16.61 dB` trên `huawei`). Cả ba mô hình đa miền khôi phục độ sáng gần với `Ground Truth` hơn.
