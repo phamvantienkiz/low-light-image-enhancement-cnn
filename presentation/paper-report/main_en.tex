@@ -1,0 +1,639 @@
+% CVPR Paper Template (XeTeX / Tectonic -- English Master's Course Report, CS2203 UIT)
+% Official Author Kit: https://github.com/cvpr-org/author-kit
+% Compile locally in VS Code (LaTeX Workshop) or CLI via: .venv\Scripts\tectonic.exe main_en.tex
+
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+%%%%%%%%% PAPER TYPE  - PLEASE UPDATE FOR FINAL VERSION
+% \usepackage{cvpr}              % To produce the CAMERA-READY version
+% \usepackage[review]{cvpr}      % To produce the REVIEW version (blind + line numbers)
+\usepackage[pagenumbers]{cvpr}   % Course report / preprint version (with author & page numbers)
+
+%%%%%%%%% UNICODE & CVPR TIMES TYPOGRAPHY FOR XETEX / TECTONIC
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[
+  Extension      = .otf,
+  UprightFont    = *-regular,
+  BoldFont       = *-bold,
+  ItalicFont     = *-italic,
+  BoldItalicFont = *-bolditalic
+]
+\setsansfont{texgyreheros}[
+  Extension      = .otf,
+  UprightFont    = *-regular,
+  BoldFont       = *-bold,
+  ItalicFont     = *-italic,
+  BoldItalicFont = *-bolditalic
+]
+\setmonofont{texgyrecursor}[
+  Extension      = .otf,
+  UprightFont    = *-regular,
+  BoldFont       = *-bold,
+  ItalicFont     = *-italic,
+  BoldItalicFont = *-bolditalic,
+  Scale          = 0.88
+]
+\usepackage[english]{babel}
+
+% Override cvpr.sty raw 8-bit `ptmb`/`phvb` fonts with XeTeX Unicode NFSS fonts
+\renewcommand{\cvprtenhv}{\fontsize{8}{9.6}\sffamily\bfseries\selectfont}
+\renewcommand{\elvbf}{\fontsize{11}{13}\bfseries\selectfont}
+\renewcommand{\tenbf}{\fontsize{10}{12}\bfseries\selectfont}
+
+%%%%%%%%% EXTRA TABLE & LIST PACKAGES (amsmath, amssymb, graphicx, booktabs, enumitem loaded by cvpr.sty)
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{balance}
+
+% Search images cleanly whether located in figures/ or project directory
+\graphicspath{{./}{figures/}{Figures/}{fig/}{images/}}
+
+% Tighter, cleaner CVPR-style lists
+\setlist[itemize]{leftmargin=*, nosep, topsep=2pt}
+\setlist[enumerate]{leftmargin=*, nosep, topsep=2pt}
+
+% Official CVPR link color & hyperref (load last)
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+%%%%%%%%% PAPER ID & CONFERENCE METADATA
+\def\paperID{CS2203-2026}
+\def\confName{CVPR}
+\def\confYear{2026}
+
+%%%%%%%%% TITLE
+\title{%
+{\small\normalfont\scshape Course Project Report -- Image Processing and Computer Vision}\\[3pt]
+Low-Light Image Enhancement\\
+Using Convolutional Neural Networks\\[3pt]
+{\normalsize\normalfont\itshape An Empirical Evaluation of a Compact Spatial--Frequency Network and a Lightweight U-Net for Multi-Domain Low-Light Image Enhancement}%
+}
+
+%%%%%%%%% AUTHORS
+\author{Phạm Văn Tiến -- Student ID: 26848223\\
+Faculty of Computer Science, University of Information Technology, VNU-HCM (UIT), Vietnam\\
+{\tt\small 26848223@grad.uit.edu.vn}
+}
+
+\begin{document}
+\maketitle
+
+%%%%%%%%% ABSTRACT
+\begin{abstract}
+\vspace{-4pt}
+Low-light image restoration under motion blur is an ill-posed inverse problem. The hybrid \texttt{DarkIR} architecture performs well at 3.32M parameters, but has not been benchmarked under controlled conditions within a lightweight budget ($\le 2.0\text{M}$) across multiple camera sensor domains. This report evaluates \texttt{DarkIR-Edge} ($C=24$, 1.924M parameters) --- combining the \texttt{DarkIR} backbone, a \texttt{Max-RGB} prior channel, and \texttt{GatedSkip} --- against \texttt{Standard U-Net} (1.928M) and an ablated variant \texttt{DarkIR-Edge (no-FFT)} (1.495M). Experiments run across two sequential data stages on fixed validation (150 images) and test (190 images) splits: \texttt{v3} (1,600 pairs, 3 domains, 28,000 steps) and \texttt{v4} (6,777 pairs, 5 domains, \texttt{QuotaSampler}, 42,000 steps). Pre-registered paired statistical tests (Bootstrap 95\% CI, paired $t$-test, Wilcoxon across 2 seeds) yield four findings: (1) All three CNNs outperform \texttt{Gamma 2.2} by $+4.07$ to $+4.41$~dB PSNR. (2) \texttt{DarkIR-Edge} and \texttt{Standard U-Net} are statistically equivalent in pooled PSNR in both \texttt{v3} ($\Delta = -0.214$~dB) and \texttt{v4} ($\Delta = -0.063$~dB). \texttt{Standard U-Net} achieves lower LPIPS (0.277 vs.\ 0.307) and $2.40\times$--$2.42\times$ faster FP32 inference on an NVIDIA L4 GPU, whereas \texttt{DarkIR-Edge} exhibits tighter cross-seed stability and smaller deep-shadow errors on LSRW. (3) Removing \texttt{FreMLP} incurs no measurable PSNR drop ($+0.096$~dB in \texttt{v3}, $-0.131$~dB in \texttt{v4}) while saving 22.3\% of parameters. (4) Scaling to \texttt{v4} hits deblurring capacity saturation and induces cross-domain luminance shifts; all three models fail Guard Rule~1, so \texttt{v3} weights are retained under pre-registered Rule~5.
+
+\vspace{2pt}
+\noindent\textbf{Keywords:} Low-Light Image Enhancement, Lightweight Convolutional Neural Networks, DarkIR, U-Net, Frequency-Domain Learning, Multi-Domain Generalization.
+\end{abstract}
+
+%%%%%%%%% 1. INTRODUCTION
+\section{Introduction}
+\label{sec:intro}
+
+Images captured under low-light conditions suffer signal degradation due to low incident photon density on the sensor~\cite{Feijoo2025DarkIR,Zhou2022LEDNet,Liu2024NTIRE}. Raising ISO or extending exposure time to compensate for brightness introduces narrow dynamic range, sensor grain noise, nonlinear color distortion, and motion blur~\cite{Feijoo2025DarkIR,Zhou2022LEDNet,Liu2024NTIRE}. Recovering illumination, surface textures, and sharp edges from a single low-light frame is a core task for computational photography and downstream vision systems operating in dark environments~\cite{Liu2024NTIRE,Sharif2024EdgeLLIE}.
+
+Transformer architectures and multi-stage restoration networks achieve strong scores on standard benchmarks, but their quadratic spatial complexity and high parameter counts hinder deployment on resource-constrained hardware~\cite{Liu2024NTIRE,Sharif2024EdgeLLIE}. Feijoo~\etal~\cite{Feijoo2025DarkIR} proposed \texttt{DarkIR} (CVPR 2025), pairing a 2D Fourier frequency block (\texttt{FreMLP}) in the encoder for global illumination adjustment with multi-scale dilated depthwise convolutions (\texttt{Di-SpAM}) in the decoder to expand the deblurring receptive field. Among complementary lightweight designs, Yan~\etal~\cite{Yan2025HVI} decouple intensity and chrominance via the HVI color space (\texttt{HVI-CIDNet}), while Sharif~\etal~\cite{Sharif2024EdgeLLIE} introduce residual gated skip connections (\texttt{Edge-LLIE}) to modulate shallow encoder features.
+
+In the original study~\cite{Feijoo2025DarkIR}, \texttt{DarkIR-m} reports 3.31M parameters (3,321,638 parameters measured on the PyTorch checkpoint) and is trained separately per dataset. Under a strict $\le 2.0\text{M}$ parameter budget using a single shared weight set across diverse camera domains (static DSLR, smartphone, and low-light motion blur), this work investigates three empirical research questions:
+
+\begin{itemize}
+    \item \textbf{RQ1 (Iso-budget architecture comparison):} With fixed parameter budget ($\approx 1.92\text{M}$--$1.93\text{M}$), loss function, and training schedule, does \texttt{DarkIR-Edge} outperform \texttt{Standard U-Net}~\cite{Ronneberger2015UNet} in PSNR, SSIM, and LPIPS?
+    \item \textbf{RQ2 (Contribution of the \texttt{FreMLP} frequency branch):} At width $C=24$ and $256 \times 256$ training crops, how much does \texttt{FreMLP} contribute to restoration quality when compared directly against the ablated \texttt{DarkIR-Edge (no-FFT)} variant?
+    \item \textbf{RQ3 (Multi-domain data scaling):} When expanding the training pool from 1,600 pairs (3 domains) to 6,777 pairs (5 domains) with a fixed quota sampler, how do lightweight unconditioned CNNs respond? Do they improve generalization, or hit capacity saturation and cross-sensor illumination conflict?
+\end{itemize}
+
+\noindent The main contributions of this report are:
+\begin{enumerate}
+    \item \textbf{Controlled iso-budget benchmark at $\le 1.93\text{M}$ parameters:} Comparing \texttt{DarkIR-Edge} (1,924,038), \texttt{DarkIR-Edge (no-FFT)} (1,495,422), and \texttt{Standard U-Net} (1,928,483) under an identical 70-epoch schedule with Early Stopping disabled and evaluation on EMA weights, benchmarked alongside 4 classical baselines and \texttt{DarkIR-m}.
+    \item \textbf{Leakage-proof multi-domain evaluation protocol:} Establishing invariant validation (150 images) and test (190 images) splits across 4 domains (\texttt{lolv2}, \texttt{huawei}, \texttt{blur}, \texttt{nikon}) with sequence-level isolation, index buffers, and pre-registered statistical tests (Bootstrap 95\% CI, paired $t$-test, Wilcoxon).
+    \item \textbf{Full reporting of null/negative results and mechanistic diagnostics:} Documenting statistical PSNR equivalence between \texttt{DarkIR-Edge} and \texttt{Standard U-Net}, a null PSNR effect for \texttt{FreMLP} at $C=24$, and the divergence between theoretical GFLOPs and real GPU latency. Diagnostic metrics (\texttt{Illumination Gap}, \texttt{lum\_bias}) further expose the cross-domain exposure conflict causing \texttt{v4} to fail Guard Rule~1.
+\end{enumerate}
+
+%%%%%%%%% 2. RELATED WORK
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Classical Methods and CNNs for LLIE}
+Classical algorithms directly remap intensity distributions via pixel-wise transforms such as Gamma correction ($\gamma$-correction), Contrast Limited Adaptive Histogram Equalization (\texttt{CLAHE})~\cite{Zuiderveld1994CLAHE}, or Retinex-based reflectance--illumination decomposition~\cite{Land1971Retinex} such as \texttt{MSRCR}~\cite{Jobson1997MSRCR}. These methods have low compute overhead, but lack spatial context to handle motion blur and readily amplify sensor grain noise in dark regions.
+
+Paired real-world datasets including \texttt{LOL} (v1)~\cite{Wei2018RetinexNet}, \texttt{LOL-v2}~\cite{Yang2021SGMRetinex}, \texttt{LSRW}~\cite{Hai2023R2RNet}, and \texttt{LOL-Blur}~\cite{Zhou2022LEDNet} enabled end-to-end deep learning models. \texttt{U-Net}~\cite{Ronneberger2015UNet} remains a standard backbone thanks to skip connections that fuse deep semantic context with shallow edge details. The NTIRE 2024 LLIE challenge report~\cite{Liu2024NTIRE} notes that balancing compactness, structural fidelity (PSNR, SSIM), and perceptual quality (LPIPS) across diverse lighting conditions remains open. \texttt{Edge-LLIE}~\cite{Sharif2024EdgeLLIE} adds residual gating modules on U-Net skip connections to suppress shallow encoder sensor noise.
+
+\subsection{Color Representations and Chrominance-Preserving Losses}
+Direct amplification in sRGB tends to cause color shifts due to tight coupling between luminance and chrominance~\cite{Yan2025HVI}. Yan~\etal~\cite{Yan2025HVI} (\texttt{HVI-CIDNet}, CVPR 2025) note that decoupling intensity via $V = \max(R, G, B)$ in HSV isolates brightness but introduces discontinuities in red hues and noise in deep shadows. Instead of trigonometric transforms into HVI with a dual-branch network, a single-branch CNN can concatenate the maximum-intensity map $I_{\max} = \max(R, G, B)$ directly at the input as a geometric prior, paired with a masked cosine color-angle loss that excludes near-black pixels to prevent gradient explosion.
+
+\subsection{Frequency-Domain Restoration and DarkIR}
+Handheld night photography commonly suffers global underexposure compounded by local motion blur~\cite{Feijoo2025DarkIR,Zhou2022LEDNet}. \texttt{LEDNet}~\cite{Zhou2022LEDNet} pioneered joint low-light enhancement and deblurring on \texttt{LOL-Blur}. \texttt{DarkIR}~\cite{Feijoo2025DarkIR} exploits properties of the 2D discrete Fourier transform: global illumination and contrast energy concentrate in the amplitude spectrum, while structural edges reside in the phase spectrum. It employs \texttt{FreMLP} blocks to modulate Fourier magnitudes in the encoder and \texttt{Di-SpAM} blocks with parallel dilated depthwise convolutions in the decoder. Scaling \texttt{DarkIR} down to $\le 2.0\text{M}$ parameters and independently isolating \texttt{FreMLP}'s contribution under multi-sensor training were not evaluated in the original paper.
+
+%%%%%%%%% 3. PROBLEM FORMULATION
+\section{Problem Formulation}
+\label{sec:problem}
+
+The degradation mapping a well-lit sharp image $\mathbf{x} \in [0, 1]^{3 \times H \times W}$ to an observed low-light image $\mathbf{y} \in [0, 1]^{3 \times H \times W}$ is modeled following~\cite{Feijoo2025DarkIR}:
+\begin{equation}
+\mathbf{y} = \gamma(\mathbf{x} \otimes \mathbf{k}) + \mathbf{n},
+\label{eq:degradation}
+\end{equation}
+where $\mathbf{k}$ denotes the motion blur kernel, $\otimes$ is 2D convolution, $\gamma(\cdot)$ represents illumination attenuation and nonlinear camera sensor response, and $\mathbf{n}$ is additive noise.
+
+\begin{itemize}
+    \item \textbf{Input:} A low-light sRGB image $I_{\text{in}} \in [0, 1]^{3 \times H \times W}$ of arbitrary resolution $(H, W)$ (reflection-padded to multiples of 8 during inference), sourced from diverse sensors with varying underexposure, grain noise, and motion blur.
+    \item \textbf{Output:} An enhanced sRGB image $\hat{I} \in \mathbb{R}^{3 \times H \times W}$ preserving the original size $(H, W)$. For evaluation, predictions are clamped to $[0, 1]$ and 8-bit quantized to $[0, 255]$.
+    \item \textbf{Constraints:} Learn $f_\theta: I_{\text{in}} \mapsto \hat{I}$ with a \textbf{single shared weight set} across all sensor domains under a parameter budget $|\theta| \le 2.0 \times 10^6$, minimizing discrepancy against Ground Truth $I_{\text{gt}}$ in PSNR, SSIM~\cite{Wang2004SSIM}, and LPIPS~\cite{Zhang2018LPIPS}.
+\end{itemize}
+
+%%%%%%%%% 4. METHOD
+\section{Method}
+\label{sec:method}
+
+\begin{figure*}[t!]
+    \centering
+    \includegraphics[width=\textwidth]{fig1_darkir_edge_architecture.png}
+    \caption{Overall architecture of \texttt{DarkIR-Edge} ($C=24$, 1,924,038 parameters) and internal designs of \texttt{EBlock}+\texttt{FreMLP} (highlighting the ablated branch in \texttt{no-FFT}), \texttt{DBlock} (\texttt{Di-SpAM}), and \texttt{GatedSkip}.}
+    \label{fig:architecture}
+\end{figure*}
+
+\subsection{\texttt{DarkIR-Edge} Architecture (\texorpdfstring{$C=24$}{C=24}, 1,924,038 Parameters)}
+\label{sec:darkir_edge}
+
+\texttt{DarkIR-Edge} adopts the asymmetric 3-stage hierarchical design of \texttt{DarkIR}~\cite{Feijoo2025DarkIR} with encoder block counts $[1, 2, 3]$, a bottleneck of 2 \texttt{EBlock}s and 2 \texttt{DBlock}s, and decoder block counts $[3, 1, 1]$. To reduce parameter count from 3,321,638 in \texttt{DarkIR-m} ($C=32$) below 2.0M, the base channel width is set to $\mathbf{C = 24}$ (channel progression: $24 \to 48 \to 96 \to 192$). The network integrates an input \texttt{Max-RGB} prior (inspired by~\cite{Yan2025HVI,Land1971Retinex}), \texttt{SimpleGate} and \texttt{SCA} from \texttt{NAFNet}~\cite{Chen2022NAFNet}, \texttt{EBlock}/\texttt{FreMLP}/\texttt{DBlock} from \texttt{DarkIR}~\cite{Feijoo2025DarkIR}, and \texttt{GatedSkip} from \texttt{Edge-LLIE}~\cite{Sharif2024EdgeLLIE} (Fig.~\ref{fig:architecture}).
+
+\paragraph{A. Reflection Padding and \texttt{Max-RGB} Prior Channel.}
+The input tensor $I_{\text{in}} \in \mathbb{R}^{B \times 3 \times H \times W}$ is reflection-padded to $I_{\text{pad}}$ with dimensions $(H_p, W_p)$ divisible by 8. The per-pixel maximum intensity map $I_{\max}$ is concatenated as a fourth channel before the stem convolution $\text{Conv}_{3\times 3}(4 \to 24)$:
+\begin{equation}
+\begin{aligned}
+I_{\max}(x, y) &= \max_{c \in \{R, G, B\}} I_{\text{pad}, c}(x, y), \\
+X_{\text{in}} &= \text{Concat}\big(I_{\text{pad}}, I_{\max}\big) \in \mathbb{R}^{B \times 4 \times H_p \times W_p}.
+\end{aligned}
+\label{eq:imax}
+\end{equation}
+This additional channel costs exactly $24 \times 1 \times 3 \times 3 = 216$ parameters.
+
+\paragraph{B. Encoder Block (\texttt{EBlock}) and Frequency Branch (\texttt{FreMLP}).}
+Each \texttt{EBlock} at channel width $c$ stacks a spatial branch followed by a frequency branch, scaled by two learnable channel vectors $\beta, \gamma \in \mathbb{R}^{1 \times c \times 1 \times 1}$ initialized to $\mathbf{0}$:
+\begin{enumerate}
+    \item \textbf{Spatial branch:} Tensor $U \in \mathbb{R}^{B \times c \times H_l \times W_l}$ passes through \texttt{LayerNorm2d} (computed in FP32 with $\epsilon = 10^{-6}$), $\text{DWConv}_{3\times 3}(c \to c, \text{groups}=c)$, $\text{Conv}_{1\times 1}(c \to 2c)$, and $\text{DWConv}_{3\times 3}(2c \to 2c, \text{groups}=2c)$ to yield $Z$. Next, $Z$ passes through \texttt{SimpleGate} and \texttt{SCA} from \texttt{NAFNet}~\cite{Chen2022NAFNet}, and projects back to $c$ channels via $\text{Conv}_{1\times 1}$:
+    \begin{equation}
+    \text{SimpleGate}(Z) = Z_1 \odot Z_2, \quad [Z_1, Z_2] = \text{Split}_{c}(Z),
+    \label{eq:simplegate}
+    \end{equation}
+    \begin{equation}
+    \text{SCA}(S) = S \odot \text{Conv}_{1\times 1}^{(c \to c)}\!\big(\text{AdaptiveAvgPool2d}_1(S)\big),
+    \label{eq:sca}
+    \end{equation}
+    \begin{equation}
+    Y = U + \beta \odot \text{Conv}_{1\times 1}\!\big(\text{SCA}(\text{SimpleGate}(Z))\big).
+    \label{eq:eblock_spatial}
+    \end{equation}
+    \item \textbf{Frequency branch (\texttt{FreMLP}):} Feature $Y$ passes through a second \texttt{LayerNorm2d} ($\tilde{Y} = \text{LN}_2(Y)$) followed by a 2D real Fourier transform (\texttt{rfft2}, \texttt{norm='backward'}). All cuFFT and magnitude operations are forced to \textbf{FP32} to prevent numerical overflow under \texttt{AMP FP16}:
+    \begin{equation}
+    \begin{aligned}
+    X_f &= \mathcal{F}_{\mathbb{R}}(\tilde{Y}) \in \mathbb{C}^{B \times c \times H_l \times (\lfloor W_l/2 \rfloor + 1)}, \\
+    M &= \sqrt{\text{Re}(X_f)^2 + \text{Im}(X_f)^2 + \epsilon},
+    \end{aligned}
+    \label{eq:rfft}
+    \end{equation}
+    with $\epsilon = 10^{-6}$. The magnitude $M$ is processed by two $1 \times 1$ convolutions (\texttt{expand=2}):
+    \begin{equation}
+    M_{\text{out}} = \text{Conv}_{1\times 1}^{(2c \to c)}\!\Big(\text{LeakyReLU}_{0.1}\!\big(\text{Conv}_{1\times 1}^{(c \to 2c)}(M)\big)\Big).
+    \label{eq:fremlp_mag}
+    \end{equation}
+    The modulated complex spectrum preserves the phasor direction $X_f / M$ before inverse transform \texttt{irfft2} back to the spatial domain and multiplicative modulation with $Y$:
+    \begin{equation}
+    Y_f = X_f \odot \frac{M_{\text{out}}}{M}, \qquad X_{\text{freq}} = \mathcal{F}_{\mathbb{R}}^{-1}(Y_f) \in \mathbb{R}^{B \times c \times H_l \times W_l},
+    \label{eq:irfft}
+    \end{equation}
+    \begin{equation}
+    X_{\text{out}} = Y + \gamma \odot \big(Y \odot X_{\text{freq}}\big).
+    \label{eq:eblock_out}
+    \end{equation}
+\end{enumerate}
+Between encoder levels, $\text{Conv}_{2\times 2}(c \to 2c, \text{stride}=2)$ halves spatial resolution and doubles channel width.
+
+\paragraph{C. Bottleneck, Decoder Block (\texttt{DBlock}), and \texttt{GatedSkip}.}
+\begin{itemize}
+    \item \textbf{Bottleneck and side supervision:} At resolution $H_p/8 \times W_p/8$ ($c = 192$), features traverse 2 \texttt{EBlock}s to produce $X_{\text{light}}$. A side head $\text{Conv}_{3\times 3}(192 \to 3)$ taps $X_{\text{light}}$ to predict a $1/8$-scale image $\hat{I}_{\text{side}}$ (cropped to \texttt{[..., :H//8, :W//8]}). The main path runs 2 \texttt{DBlock}s with a residual skip $X_{\text{bot}} = \text{DBlocks}(X_{\text{light}}) + X_{\text{light}}$.
+    \item \textbf{Upsampling and \texttt{GatedSkip}:} Each decoder stage upsamples via $\text{Conv}_{1\times 1}(c \to 2c, \text{bias}=\text{False})$ + \texttt{PixelShuffle(2)}. Encoder skip features $S$ pass through \texttt{GatedSkip}~\cite{Sharif2024EdgeLLIE} prior to addition with decoder features:
+    \begin{equation}
+    \text{GatedSkip}(S) = S + f_{1\times 1}(S) \odot \sigma\big(g_{1\times 1}(S)\big).
+    \label{eq:gatedskip}
+    \end{equation}
+    \item \textbf{Decoder block \texttt{DBlock} (\texttt{Di-SpAM}):} Channels expand via $\text{Conv}_{1\times 1}(c \to 2c)$, pass through grouped convolution $\text{Conv}_{3\times 3}(2c \to 2c, \text{groups}=c)$ to produce $V$, and sum three parallel dilated depthwise branches with dilation rates $d \in \{1, 4, 9\}$:
+    \begin{equation}
+    Z_{\text{dec}} = \sum_{d \in \{1, 4, 9\}} \text{DWConv}_{3\times 3, \text{dilation}=d}^{(2c \to 2c)}(V).
+    \label{eq:dispam}
+    \end{equation}
+    This is followed by \texttt{SimpleGate}, \texttt{SCA}, and $\text{Conv}_{1\times 1}(c \to c)$ with residual scaling $\beta$, then an FFN (\texttt{LayerNorm2d} $\to \text{Conv}_{1\times 1}(c \to 2c) \to$ \texttt{SimpleGate} $\to \text{Conv}_{1\times 1}(c \to c)$) scaled by $\gamma$.
+    \item \textbf{Global residual output:} A final $\text{Conv}_{3\times 3}(24 \to 3)$ adds the residual to $I_{\text{pad}}$ and crops back to $(H, W)$: $\hat{I} = (\text{Ending}(X_{\text{dec}}) + I_{\text{pad}})_{[:, :, :H, :W]}$.
+\end{itemize}
+
+\subsection{Ablated Variant: \texttt{DarkIR-Edge (no-FFT)}}
+To isolate the contribution of \texttt{FreMLP} (RQ2), \texttt{DarkIR-Edge (no-FFT)} retains the entire spatial architecture ($C=24$, $I_{\max}$, \texttt{GatedSkip}, \texttt{DBlock} $d \in \{1, 4, 9\}$, side head $\hat{I}_{\text{side}}$) while disabling the frequency branch in every \texttt{EBlock} (\texttt{self.freq = None}, setting $X_{\text{out}} = Y$ in Eq.~\eqref{eq:eblock_out}). Total parameters drop to \textbf{1,495,422}, a reduction of 428,616 parameters ($-22.28\%$).
+
+\subsection{Reference Baseline: \texttt{Standard U-Net}}
+\texttt{Standard U-Net} serves as a pure dense-convolution baseline with the same 3-level downsampling depth ($H_p/8 \times W_p/8$) and base width $C_{\text{base}} = 32$:
+\begin{itemize}
+    \item \textbf{\texttt{DoubleConv} block:} Two consecutive dense $\text{Conv}_{3\times 3}$ layers, each followed by \texttt{GroupNorm(4, o)} and \texttt{ReLU}.
+    \item \textbf{Hierarchy:} Encoder $3 \to 32 \to 64 \to 128$ separated by \texttt{MaxPool2d(2$\times$2)}; bottleneck $128 \to 256$; decoder uses \texttt{ConvTranspose2d(2$\times$2, stride=2)}, concatenates (\texttt{concat}) matching encoder features, and reduces channels $256 \to 128 \to 64 \to 32$ via \texttt{DoubleConv}.
+    \item \textbf{Residual output:} $\text{Conv}_{1\times 1}(32 \to 3)$ added to $I_{\text{pad}}$ and cropped to $(H, W)$. Total parameters are \textbf{1,928,483}, differing by only 4,445 parameters ($+0.23\%$) from \texttt{DarkIR-Edge}.
+\end{itemize}
+
+\subsection{Multi-Component Loss (\texttt{CompositeLoss})}
+Both training stages (\texttt{v3} and \texttt{v4}) use the same four-term loss with fixed weights $w_{\text{ssim}} = 0.2$, $w_{\text{color}} = 0.1$, and $w_{\text{side}} = 0.5$:
+\begin{equation}
+\begin{aligned}
+\mathcal{L}_{\text{total}} &= \mathcal{L}_{1}(\hat{I}, I_{\text{gt}}) + 0.2\,\mathcal{L}_{\text{SSIM}}(\hat{I}, I_{\text{gt}}) \\
+&\quad + 0.1\,\mathcal{L}_{\text{color}}(\hat{I}, I_{\text{gt}}) + 0.5\,\mathcal{L}_{\text{side}}(\hat{I}_{\text{side}}, I_{\text{gt}\downarrow 8}).
+\end{aligned}
+\label{eq:loss_total}
+\end{equation}
+\begin{itemize}
+    \item \textbf{$\mathcal{L}_1$:} Mean $\ell_1$ error across RGB channels computed in FP32.
+    \item \textbf{$\mathcal{L}_{\text{SSIM}}$:} $1 - \text{SSIM}(\text{clamp}(\hat{I}, 0, 1), I_{\text{gt}})$ using an $11 \times 11$ Gaussian window ($\sigma = 1.5$)~\cite{Wang2004SSIM}.
+    \item \textbf{$\mathcal{L}_{\text{color}}$:} Masked cosine color-angle loss excluding ultra-dark pixels to avoid gradient instability near $(0,0,0)$ ($\epsilon = 10^{-6}$):
+    \begin{equation}
+    \begin{aligned}
+    \mathcal{L}_{\text{color}}(\hat{I}, I_{\text{gt}}) &= 1 - \frac{\sum_{x,y} M(x,y) \cdot \frac{\hat{I}(x,y) \cdot I_{\text{gt}}(x,y)}{\|\hat{I}(x,y)\|_2 \|I_{\text{gt}}(x,y)\|_2 + 10^{-6}}}{\max\!\left(1, \sum_{x,y} M(x,y)\right)}, \\
+    M(x,y) &= \mathbb{I}\!\left(\max_{c} I_{\text{gt}, c}(x,y) \ge \frac{5}{255}\right).
+    \end{aligned}
+    \label{eq:loss_color}
+    \end{equation}
+    \item \textbf{$\mathcal{L}_{\text{side}}$:} $\ell_1$ error between $\hat{I}_{\text{side}}$ and \texttt{AvgPool2d(8, stride=8)($I_{\text{gt}}$)}. \texttt{Standard U-Net} returns \texttt{side = None}, so this term evaluates to 0.
+\end{itemize}
+
+%%%%%%%%% 5. EXPERIMENTS
+\section{Experiments}
+\label{sec:experiments}
+
+\begin{table*}[t]
+\centering
+\caption{Dataset distribution and per-epoch sampling quotas across Stage~I (\texttt{v3}) and Stage~II (\texttt{v4}). Validation (150) and Test (190) splits remain 100\% invariant.}
+\label{tab:datasets}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccl}
+\toprule
+Domain & Train Pool \texttt{v3} & Samples/Ep \texttt{v3} & Train Pool \texttt{v4} & Samples/Ep \texttt{v4} & Val Split & Test Split & Degradation \& Sensor Profile \\
+\midrule
+\texttt{lolv2}~\cite{Yang2021SGMRetinex} & 639 & 1,278 (39.9\%) & 639 & 1,278 (26.6\%) & 50 & 100 & Static low-light (DSLR) \\
+\texttt{huawei}~\cite{Hai2023R2RNet} & 561 & 1,122 (35.1\%) & 2,380 & 1,122 (23.4\%) & 50 & 30 & Static low-light (Smartphone) \\
+\texttt{blur}~\cite{Zhou2022LEDNet} & 400 (150 seqs) & 800 (25.0\%) & 1,858 (150 seqs) & 1,600 (33.3\%) & 50 (20 seqs) & 40 (30 seqs) & Low-light + Motion blur \\
+\texttt{nikon}~\cite{Hai2023R2RNet} & 0 & 0 (0.0\%) & 1,000 & 400 (8.3\%) & 0 & 20 & \texttt{v3}: Zero-shot / \texttt{v4}: In-domain \\
+\texttt{lolv2syn}~\cite{Yang2021SGMRetinex} & 0 & 0 (0.0\%) & 900 & 400 (8.3\%) & 0 & 0 & Synthetic low-light \\
+\midrule
+\textbf{TOTAL} & \textbf{1,600 pairs} & \textbf{3,200 (400 steps)} & \textbf{6,777 pairs} & \textbf{4,800 (600 steps)} & \textbf{150 pairs} & \textbf{190 pairs} & \textbf{Val \& Test 100\% invariant} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{Datasets and Anti-Leakage Protocol}
+The benchmark uses five public datasets: \texttt{lolv2} (\texttt{LOL-v2 Real}, $600 \times 400$)~\cite{Yang2021SGMRetinex}, \texttt{huawei} (\texttt{LSRW-Huawei})~\cite{Hai2023R2RNet}, \texttt{blur} (\texttt{LOL-Blur}, $1120 \times 640$, 60 frames/sequence)~\cite{Zhou2022LEDNet}, \texttt{nikon} (\texttt{LSRW-Nikon})~\cite{Hai2023R2RNet}, and \texttt{lolv2syn} (\texttt{LOL-v2 Synthetic}, $384 \times 384$)~\cite{Yang2021SGMRetinex}.
+
+Since pilot runs showed that Early Stopping on a single domain biases comparisons, the formal protocol runs two sequential stages with invariant Validation (150 images) and Test (190 images) splits (Table~\ref{tab:datasets}):
+\begin{itemize}
+    \item \textbf{Stage~I (\texttt{v3}):} Training pool of 1,600 pairs across 3 domains (639 \texttt{lolv2}, 561 \texttt{huawei}, 400 \texttt{blur}). Setting \texttt{repeat = 2} yields 3,200 samples/epoch (400 steps/epoch at \texttt{batch\_size = 8}). The \texttt{nikon} test split (20 images) serves as an unseen (\texttt{zero-shot}) domain.
+    \item \textbf{Stage~II (\texttt{v4}):} Training pool expands $4.24\times$ to \textbf{6,777 pairs} across 5 domains (639 \texttt{lolv2}, 2,380 \texttt{huawei}, 1,858 \texttt{blur}, adding 1,000 \texttt{nikon} and 900 \texttt{lolv2syn}). To prevent larger domains from drowning out core brightening domains, \texttt{QuotaSampler} draws exactly \textbf{4,800 samples/epoch} (600 steps/epoch) with per-domain quotas: 1,278 \texttt{lolv2}, 1,122 \texttt{huawei}, 1,600 \texttt{blur}, 400 \texttt{nikon}, and 400 \texttt{lolv2syn}. For each domain, \texttt{QuotaSampler} concatenates without-replacement random permutations (\texttt{torch.randperm}) until meeting the quota and globally shuffles all 4,800 indices; specifically, \texttt{lolv2} (639 images) completes 2 full permutations so every image appears \textbf{exactly twice} per epoch. Here, \texttt{nikon} shifts to \texttt{in-domain} evaluation.
+\end{itemize}
+
+The anti-leakage protocol enforces four controls:
+\begin{enumerate}
+    \item \textbf{Sequence-level isolation on \texttt{LOL-Blur}:} 150 train, 20 val, and 30 test video sequences are pairwise disjoint. When scaling \texttt{blur} to 1,858 pairs in \texttt{v4} ($4.65\times$), frames are sampled strictly from the original 150 train sequences with minimum frame stride \texttt{gap = 4} (vs.\ \texttt{gap = 10} in \texttt{v3}).
+    \item \textbf{Index buffer on \texttt{LSRW-Huawei}:} The 50 val images (\texttt{00951..01000.jpg}) are separated from training by a \texttt{gap = 10} buffer on both ends (\texttt{00941..00950.jpg} and \texttt{01001..01010.jpg} excluded from train).
+    \item \textbf{SHA-256 manifest locking:} Data preparation scripts (\texttt{prepare\_llie\_data\_v3.py}, \texttt{prepare\_llie\_data\_v4.py}) compute and assert matching SHA-256 hashes for \texttt{val} (150) and \texttt{test} (190) in \texttt{split\_manifest.json}; Colab Cell~5 re-verifies split counts and \texttt{blur} sequence disjointness on load.
+    \item \textbf{Skipped out-of-split item (\texttt{Real-LOLBlur}):} Pre-registered \texttt{v4} rules planned descriptive no-reference evaluation (\texttt{NIQE/NRQM/MUSIQ}) on 482 \texttt{Real-LOLBlur} images, but the folder was absent on Colab so this step was automatically skipped at runtime.
+\end{enumerate}
+
+\subsection{Implementation and Optimization Details}
+All 12 training runs and profiling benchmarks ran on Google Colab (Python~3.13 --- inferred from the \texttt{python3.13/dist-packages} library path in runtime outputs; the notebook does not print the patch version --- \texttt{PyTorch 2.11.0+cu130}, \texttt{AMP FP16} with \texttt{GradScaler}, \textbf{NVIDIA L4} GPU; 53.0~GB system RAM in \texttt{v4}). Core libraries include \texttt{torch}, \texttt{torch.fft}, \texttt{FlopCounterMode}, \texttt{lpips} (\texttt{net='alex'}), \texttt{skimage} (\texttt{structural\_similarity}, \texttt{rgb2lab}, \texttt{deltaE\_ciede2000}), \texttt{scipy.stats}, \texttt{cv2}, \texttt{huggingface\_hub}, and \texttt{psutil}.
+
+\begin{itemize}
+    \item \textbf{Augmentation \& Data Loading:} Random $256 \times 256$ crops with horizontal flip ($p=0.5$) and vertical flip ($p=0.5$). \textbf{No $90^\circ$ rotation (\texttt{rot90}) is applied.} In \texttt{v3}, all pairs are RAM-cached ($\sim 4.97$~GB). In \texttt{v4}, a hybrid RAM/SSD strategy caches \texttt{lolv2} (0.92~GB), \texttt{nikon} (3.69~GB), and \texttt{lolv2syn} (0.80~GB) in RAM (5.40~GB total; system RAM usage 9.91--9.94 / 53.0~GB, 20.2\%), while \texttt{blur} and \texttt{huawei} load lazily from SSD (\texttt{lazy = True}).
+    \item \textbf{Optimization \& Seeds:} Early Stopping is disabled. Every run trains for a fixed 70 epochs using \texttt{AdamW} ($\beta_1=0.9$, $\beta_2=0.999$, \texttt{weight\_decay = 1e-4}), \texttt{batch\_size = 8}, and gradient norm clipping at 1.0. \texttt{CosineAnnealingLR} steps per iteration from $2 \times 10^{-4}$ down to $10^{-6}$ (28,000 steps in \texttt{v3}; 42,000 steps in \texttt{v4}), paired with EMA weights (\texttt{decay = 0.999}, warmup $\min(0.999, (1+n)/(10+n))$). Each architecture runs 2 seeds (\texttt{seed = 42} and \texttt{seed = 123}). In \texttt{v4}, Cell~1 initially set \texttt{darkir\_edge\_nofft\_seeds = []}, but Cell~18 overrode \texttt{RUN\_NOFFT\_ABLATION = True} to train and evaluate both seeds \texttt{[42, 123]}.
+    \item \textbf{External reference \texttt{DarkIR-m}:} Official \texttt{DarkIR\_384.pt} weights from \texttt{Cidaut/DarkIR} (HuggingFace) were loaded into the original \texttt{DarkIR} architecture (\texttt{width=32}, \texttt{use\_imax=False}, \texttt{use\_gate=False}, excluding \texttt{adapter} keys), achieving \texttt{missing=0, unexpected=0} with 3,321,638 measured parameters ($1.73\times$ \texttt{DarkIR-Edge}; Table~8 of~\cite{Feijoo2025DarkIR} reports 3.31M).
+\end{itemize}
+
+\begin{figure*}[t!]
+    \centering
+    \includegraphics[width=\textwidth]{fig2_experimental_protocol.png}
+    \caption{Two-stage experimental workflow (\texttt{v3} $\to$ \texttt{v4}), anti-leakage controls, and pre-registered decision gates (Rules~1--5).}
+    \label{fig:protocol}
+\end{figure*}
+
+\subsection{Metrics and Pre-Registered Statistical Rules}
+Formal evaluation runs on final-epoch EMA weights (\texttt{final.pt}, epoch~70) using \textbf{PSNR (dB $\uparrow$)}, \textbf{SSIM ($\uparrow$)}~\cite{Wang2004SSIM}, and \textbf{LPIPS (AlexNet $\downarrow$)}~\cite{Zhang2018LPIPS}, reporting both \textbf{Pooled} (190 images) and \textbf{Macro} (4-domain average) scores. Mechanistic diagnostics compute \texttt{psnr\_gtmean} (PSNR after scalar-scaling predictions to match GT mean luminance) and $\text{Illumination Gap} = \text{PSNR}_{\text{gt-mean}} - \text{PSNR}$. Auxiliary metrics on the BT.601 Y channel in $[0, 255]$ include \texttt{lum\_bias}, \texttt{lum\_abs\_err}, \texttt{lum\_emd}, \texttt{sharp\_ratio} (Laplacian variance ratio), \texttt{CIEDE2000}, \texttt{dark10\_mae}, and \texttt{bright10\_mae}.
+
+Statistical decision rules and the full two-stage pipeline were locked prior to running \texttt{v3} and \texttt{v4} (Fig.~\ref{fig:protocol}):
+\begin{enumerate}
+    \item For each test image, scores are averaged across the 2 seeds before computing paired differences $\Delta_i = \text{PSNR}_{A,i} - \text{PSNR}_{B,i}$. \textbf{95\% Bootstrap CIs} use the \texttt{percentile} method over \textbf{2,000 resamples} (\texttt{MASTER\_SEED = 42}), alongside two-sided \texttt{paired t-test} ($p_t$) and \texttt{Wilcoxon signed-rank test} ($p_W$) ($\alpha = 0.05$).
+    \item Architecture comparisons (\texttt{v3} and \texttt{v4}): Superiority is claimed only if the 95\% CI excludes 0; otherwise, the mandatory conclusion is \textbf{statistically equivalent}.
+    \item Data scaling comparisons ($\texttt{v4} - \texttt{v3}$):
+    \begin{itemize}
+        \item \textbf{Guard Rule~1 (mandatory):} On \texttt{lolv2 + huawei} (130 images), the lower 95\% CI bound of $\Delta\text{PSNR}(\texttt{v4}-\texttt{v3})$ must satisfy $\text{CI}_{\text{lo}} \ge -0.3$~dB.
+        \item \textbf{Rule~2:} \texttt{nikon} (20 images) is labeled \texttt{zero-shot} in \texttt{v3} and \texttt{in-domain} in \texttt{v4}, and cannot be used to claim \texttt{v4} superiority over \texttt{v3}.
+        \item \textbf{Rule~3:} \texttt{blur} (40 images) is credited with improvement only if its 95\% CI strictly exceeds 0 and Guard Rule~1 passes.
+        \item \textbf{Rule~5 (Demo weight selection):} Select the stage passing Rule~1 with higher mean PSNR on \texttt{lolv2 + huawei}. If Rule~1 fails, or if tied without significant \texttt{blur} gain, retain \texttt{v3} weights.
+    \end{itemize}
+\end{enumerate}
+
+\begin{table*}[t]
+\centering
+\caption{Main benchmark results in PSNR (dB $\uparrow$), SSIM ($\uparrow$), and LPIPS (AlexNet $\downarrow$) on the 190-image test set (\texttt{final.pt} EMA, Epoch~70). Bold indicates the best value among the three lightweight CNNs within each stage.}
+\label{tab:main_results}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccccc}
+\toprule
+Method / Architecture & Params & \texttt{blur} (40) & \texttt{huawei} (30) & \texttt{lolv2} (100) & \texttt{nikon} (20) & \textbf{PSNR Pooled} & \textbf{PSNR Macro} & \textbf{SSIM P / M} & \textbf{LPIPS P / M $\downarrow$} \\
+\midrule
+Low-Light Input (\texttt{Input}) & -- & 10.549 & 9.062 & 9.718 & 9.303 & 9.746 & 9.658 & 0.217 / 0.225 & 0.554 / 0.557 \\
+\texttt{CLAHE}~\cite{Zuiderveld1994CLAHE} & -- & 12.899 & 10.392 & 11.537 & 11.040 & 11.590 & 11.467 & 0.405 / 0.384 & 0.466 / 0.472 \\
+\texttt{MSRCR} (Retinex)~\cite{Jobson1997MSRCR} & -- & 12.195 & 11.441 & 12.032 & 13.446 & 12.122 & 12.279 & 0.410 / 0.401 & 0.471 / 0.450 \\
+\texttt{Gamma 2.2} & -- & 18.092 & 15.078 & 17.268 & 15.416 & 16.901 & 16.463 & 0.595 / 0.555 & 0.356 / 0.363 \\
+\midrule
+\multicolumn{10}{l}{\textit{\textbf{Stage~I (\texttt{v3})} (1,600 train pairs, 28,000 steps; \texttt{nikon}: zero-shot)}} \\
+\texttt{DarkIR-Edge (no-FFT)} & 1.495M & $23.470 \pm 0.127$ & $\mathbf{20.848 \pm 0.232}$ & $20.840 \pm 0.002$ & $17.117 \pm 0.289$ & $21.003 \pm 0.020$ & $20.569 \pm 0.046$ & 0.732 / 0.672 & 0.350 / 0.361 \\
+\texttt{DarkIR-Edge (ours)} & 1.924M & $23.568 \pm 0.169$ & $20.664 \pm 0.052$ & $21.072 \pm 0.082$ & $16.955 \pm 0.039$ & $21.100 \pm 0.067$ & $20.565 \pm 0.040$ & 0.733 / 0.672 & 0.341 / 0.357 \\
+\texttt{Standard U-Net} & 1.928M & $\mathbf{23.803 \pm 0.117}$ & $20.512 \pm 0.183$ & $\mathbf{21.391 \pm 0.637}$ & $\mathbf{17.147 \pm 0.022}$ & $\mathbf{21.313 \pm 0.337}$ & $\mathbf{20.713 \pm 0.170}$ & \textbf{0.747 / 0.678} & \textbf{0.279 / 0.307} \\
+\midrule
+\multicolumn{10}{l}{\textit{\textbf{Stage~II (\texttt{v4})} (6,777 train pairs, \texttt{QuotaSampler}, 42,000 steps; \texttt{nikon}: in-domain)}} \\
+\texttt{DarkIR-Edge (no-FFT)} & 1.495M & $23.717 \pm 0.256$ & $20.658 \pm 0.027$ & $\mathbf{20.975 \pm 0.489}$ & $\mathbf{17.132 \pm 0.006}$ & $\mathbf{21.098 \pm 0.316}$ & $\mathbf{20.620 \pm 0.195}$ & 0.743 / \textbf{0.678} & 0.303 / 0.324 \\
+\texttt{DarkIR-Edge (ours)} & 1.924M & $23.537 \pm 0.009$ & $\mathbf{20.968 \pm 0.195}$ & $20.740 \pm 0.019$ & $16.961 \pm 0.166$ & $20.967 \pm 0.060$ & $20.552 \pm 0.098$ & 0.743 / \textbf{0.678} & 0.307 / 0.331 \\
+\texttt{Standard U-Net} & 1.928M & $\mathbf{24.009 \pm 0.091}$ & $20.517 \pm 0.275$ & $20.861 \pm 0.248$ & $16.686 \pm 0.016$ & $21.030 \pm 0.153$ & $20.518 \pm 0.104$ & \textbf{0.745} / 0.674 & \textbf{0.277 / 0.305} \\
+\midrule
+\multicolumn{10}{l}{\textit{\textbf{External Reference} (Specialized on LOL-Blur, different parameter budget)}} \\
+\textit{\texttt{DarkIR-m} (CVPR'25 ref)}~\cite{Feijoo2025DarkIR} & \textit{3.322M} & \textit{27.366} & \textit{18.627} & \textit{20.010} & \textit{16.425} & \textit{20.963} & \textit{20.607} & \textit{0.728 / 0.673} & \textit{0.233 / 0.242} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{Main Quantitative Results}
+Table~\ref{tab:main_results} summarizes the performance of 4 classical baselines, 3 lightweight CNNs across both stages, and the \texttt{DarkIR-m} reference. Key trends:
+\begin{itemize}
+    \item \textbf{Vs.\ classical baselines:} All three CNNs achieve 20.967--21.313~dB pooled PSNR, outperforming \texttt{Gamma 2.2} (16.901~dB) by $+4.07$ to $+4.41$~dB, exceeding \texttt{CLAHE} and \texttt{MSRCR} by over $+8.8$~dB, and gaining over $+0.137$ SSIM.
+    \item \textbf{Sensitivity between \texttt{final.pt} and \texttt{best.pt}:} Evaluated at peak validation checkpoints (\texttt{best.pt}), pooled PSNR for \texttt{no-FFT}, \texttt{DarkIR-Edge}, and \texttt{Standard U-Net} is 21.005, 21.043, and 21.357~dB in \texttt{v3}; and 21.030, 20.963, and 21.084~dB in \texttt{v4}. The maximum gap between \texttt{best.pt} and \texttt{final.pt} is 0.068~dB, confirming stable late-cycle EMA convergence under Cosine Annealing.
+    \item \textbf{\texttt{DarkIR-m} reference:} Trained specifically on 10,200 \texttt{LOL-Blur} pairs~\cite{Feijoo2025DarkIR,Zhou2022LEDNet} with $1.73\times$ more parameters, \texttt{DarkIR-m} scores 27.366~dB on \texttt{blur}. Across the three static domains (\texttt{lolv2}, \texttt{huawei}, \texttt{nikon}), however, it trails all three multi-domain CNNs by \textbf{0.26~dB to 2.34~dB in \texttt{v4}} (0.53~dB to 2.22~dB in \texttt{v3}) --- specifically 0.73--2.34~dB lower on \texttt{lolv2 + huawei} and 0.26--0.72~dB lower on \texttt{nikon}.
+\end{itemize}
+
+\begin{table*}[t]
+\centering
+\caption{Paired statistical tests $\Delta\text{PSNR} = \text{PSNR}_A - \text{PSNR}_B$ (dB) on the 190-image test set (2-seed mean) for RQ1 and RQ2.}
+\label{tab:rq1_rq2}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccc}
+\toprule
+Comparison Pair $(A - B)$ & Domain ($N$) & \texttt{v3}: $\Delta$PSNR & \texttt{v3}: 95\% CI & \texttt{v3}: $p_t$ / $p_W$ (\% $A>B$) & \texttt{v4}: $\Delta$PSNR & \texttt{v4}: 95\% CI & \texttt{v4}: $p_t$ / $p_W$ (\% $A>B$) \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{\textbf{[RQ1] \texttt{DarkIR-Edge}}\\ \textbf{minus \texttt{Standard U-Net}}}}
+ & \textbf{\texttt{pooled} (190)} & $\mathbf{-0.214}$ & \textbf{$[-0.530, +0.132]$} & 0.222 / 0.028 (41.6\%) & $\mathbf{-0.063}$ & \textbf{$[-0.360, +0.229]$} & 0.680 / 0.725 (50.5\%) \\
+ & \texttt{blur} (40) & $-0.234$ & $[-0.697, +0.243]$ & 0.343 / 0.227 (47.5\%) & $-0.473$ & $[-1.029, +0.110]$ & 0.119 / 0.106 (40.0\%) \\
+ & \texttt{huawei} (30) & $+0.152$ & $[-0.435, +0.814]$ & 0.644 / 0.612 (46.7\%) & $+0.451$ & $[-0.026, +0.911]$ & 0.083 / 0.023 (80.0\%) \\
+ & \texttt{lolv2} (100) & $-0.320$ & $[-0.901, +0.263]$ & 0.287 / 0.127 (36.0\%) & $-0.121$ & $[-0.587, +0.389]$ & 0.624 / 0.660 (45.0\%) \\
+ & \texttt{nikon} (20) & $-0.191$ & $[-0.614, +0.222]$ & 0.418 / 0.522 (50.0\%) & $+0.275$ & $[-0.202, +0.801]$ & 0.295 / 0.349 (55.0\%) \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{\textbf{[RQ2] \texttt{DarkIR-Edge}}\\ \textbf{minus \texttt{no-FFT}}}}
+ & \textbf{\texttt{pooled} (190)} & $\mathbf{+0.096}$ & \textbf{$[-0.122, +0.310]$} & 0.386 / 0.613 (51.1\%) & $\mathbf{-0.131}$ & \textbf{$[-0.371, +0.105]$} & 0.290 / 0.462 (48.4\%) \\
+ & \texttt{blur} (40) & $+0.098$ & $[-0.274, +0.528]$ & 0.628 / 0.995 (55.0\%) & $-0.180$ & $[-0.563, +0.265]$ & 0.401 / 0.183 (37.5\%) \\
+ & \texttt{huawei} (30) & $-0.185$ & $[-0.407, +0.074]$ & 0.155 / 0.061 (33.3\%) & $+0.311$ & $[+0.020, +0.623]$ & 0.063 / 0.119 (66.7\%) \\
+ & \texttt{lolv2} (100) & $+0.231$ & $[-0.133, +0.602]$ & 0.222 / 0.163 (55.0\%) & $-0.235$ & $[-0.672, +0.180]$ & 0.267 / 0.541 (48.0\%) \\
+ & \texttt{nikon} (20) & $-0.162$ & $[-0.433, +0.131]$ & 0.272 / 0.368 (50.0\%) & $-0.171$ & $[-0.395, +0.055]$ & 0.148 / 0.294 (45.0\%) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{RQ1 \& RQ2: Inter-Architecture Statistical Tests}
+Table~\ref{tab:rq1_rq2} and Fig.~\ref{fig:forest_ci}a--b report paired tests for RQ1 (\texttt{DarkIR-Edge} $-$ \texttt{Standard U-Net}) and RQ2 (\texttt{DarkIR-Edge} $-$ \texttt{no-FFT}):
+\begin{itemize}
+    \item \textbf{RQ1 (\texttt{DarkIR-Edge} vs.\ \texttt{Standard U-Net}):} Results show statistical equivalence in PSNR. In \texttt{v3}, pooled $\Delta = -0.214$~dB with 95\% CI $[-0.530, +0.132]$ and $p_t = 0.222$; although Wilcoxon yields $p_W = 0.028$, this does not survive Bonferroni correction across 5 subsets ($\alpha = 0.01$) and conflicts with the 95\% CI spanning 0. Under pre-registered rules, both architectures are classified as statistically equivalent. In \texttt{v4}, $\Delta = -0.063$~dB ($[-0.360, +0.229]$, $p_t = 0.680$, $p_W = 0.725$, win rate 50.5\%). Per-seed breakdown: in \texttt{v3}, \texttt{Standard U-Net} scores 21.552~dB (\texttt{seed 42}) and 21.075~dB (\texttt{seed 123}, spread 0.477~dB), overlapping \texttt{DarkIR-Edge} (21.147 and 21.052~dB, spread 0.095~dB). In \texttt{v4}, \texttt{seed 42} scores nearly coincide (20.924 vs.\ 20.922~dB), while cross-seed spread is 0.086~dB for \texttt{DarkIR-Edge} vs.\ 0.216~dB for \texttt{Standard U-Net}. On descriptive mean scores (not part of the pre-registered paired tests), \texttt{Standard U-Net} achieves lower pooled LPIPS in both stages (0.279 vs.\ 0.341 in \texttt{v3}; 0.277 vs.\ 0.307 in \texttt{v4}).
+    \item \textbf{RQ2 (\texttt{DarkIR-Edge} vs.\ \texttt{no-FFT}):} No measurable PSNR gain is detected at this scale. Pooled $\Delta$ is $+0.096$~dB ($[-0.122, +0.310]$, $p_t = 0.386$) in \texttt{v3} and $-0.131$~dB ($[-0.371, +0.105]$, $p_t = 0.290$) in \texttt{v4}. Even on \texttt{blur} after scaling to 1,858 pairs in \texttt{v4}, $\Delta$ remains $-0.180$~dB ($[-0.563, +0.265]$). At $C=24$ and $256 \times 256$ crops, adding 428,616 \texttt{FreMLP} parameters yields no overall PSNR improvement; an isolated positive CI on \texttt{huawei} in \texttt{v4} ($+0.311$~dB, CI $[+0.020, +0.623]$) has $p_t = 0.063$ and $p_W = 0.119$, and reverses sign across stages (\texttt{v3}: $-0.185$~dB).
+\end{itemize}
+
+\begin{table*}[t]
+\centering
+\caption{Cross-stage statistical tests $\Delta\text{PSNR} = \text{PSNR}_{\text{Stage II (v4)}} - \text{PSNR}_{\text{Stage I (v3)}}$ under pre-registered Rules~1--3 (labeled QT1--QT3 in Fig.~\ref{fig:forest_ci}).}
+\label{tab:rq3_v4_v3}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccccccccl}
+\toprule
+Model & Test Subset & $N$ & \texttt{v4} & \texttt{v3} & $\Delta(\texttt{v4}-\texttt{v3})$ & 95\% Bootstrap CI & $p_t$ & $p_W$ & \% \texttt{v4>v3} & Rule Verdict \\
+\midrule
+\multirow{6}{*}{\textbf{\texttt{DarkIR-Edge}}}
+ & \textbf{\texttt{lolv2+huawei} (Rule 1)} & \textbf{130} & 20.793 & 20.977 & $\mathbf{-0.185}$ & \textbf{$[-0.519, +0.101]$} & 0.240 & 0.723 & 53.1\% & \textbf{FAIL} ($\text{CI}_{\text{lo}} < -0.3$~dB) \\
+ & \textbf{\texttt{blur} (Rule 3)} & \textbf{40} & 23.537 & 23.568 & $\mathbf{-0.032}$ & \textbf{$[-0.534, +0.433]$} & 0.897 & 0.646 & 55.0\% & No improvement \\
+ & \textbf{\texttt{nikon} (Rule 2)} & \textbf{20} & 16.961 & 16.955 & $\mathbf{+0.006}$ & \textbf{$[-0.625, +0.657]$} & 0.986 & 0.869 & 50.0\% & Unchanged (\texttt{zero-shot} $\to$ \texttt{in-domain}) \\
+ & \texttt{lolv2} & 100 & 20.740 & 21.072 & $-0.331$ & $[-0.743, +0.027]$ & 0.094 & 0.640 & 50.0\% & Slight drop \\
+ & \texttt{huawei} & 30 & 20.968 & 20.664 & $+0.304$ & $[+0.004, +0.611]$ & 0.061 & 0.080 & 63.3\% & Gain on Huawei \\
+ & \texttt{pooled} & 190 & 20.967 & 21.100 & $-0.132$ & $[-0.367, +0.098]$ & 0.285 & 0.675 & 53.2\% & Statistically equivalent \\
+\midrule
+\multirow{6}{*}{\textbf{\texttt{Standard U-Net}}}
+ & \textbf{\texttt{lolv2+huawei} (Rule 1)} & \textbf{130} & 20.782 & 21.188 & $\mathbf{-0.407}$ & \textbf{$[-0.765, -0.067]$} & \textbf{0.023} & 0.054 & 43.1\% & \textbf{FAIL} (Significant drop) \\
+ & \textbf{\texttt{blur} (Rule 3)} & \textbf{40} & 24.009 & 23.803 & $\mathbf{+0.207}$ & \textbf{$[-0.237, +0.665]$} & 0.377 & 0.460 & 57.5\% & Not significant \\
+ & \textbf{\texttt{nikon} (Rule 2)} & \textbf{20} & 16.686 & 17.147 & $\mathbf{-0.461}$ & \textbf{$[-1.319, +0.327]$} & 0.278 & 0.330 & 50.0\% & No improvement \\
+ & \texttt{lolv2} & 100 & 20.861 & 21.391 & $-0.530$ & $[-0.964, -0.106]$ & \textbf{0.020} & \textbf{0.039} & 41.0\% & Significant drop \\
+ & \texttt{huawei} & 30 & 20.517 & 20.512 & $+0.005$ & $[-0.316, +0.325]$ & 0.976 & 0.903 & 50.0\% & Unchanged \\
+ & \texttt{pooled} & 190 & 21.030 & 21.313 & $-0.283$ & $[-0.545, -0.019]$ & \textbf{0.042} & 0.099 & 46.8\% & Marginal drop \\
+\midrule
+\multirow{4}{*}{\shortstack[l]{\textbf{\texttt{DarkIR-Edge}}\\ \textbf{\texttt{(no-FFT)}}}}
+ & \textbf{\texttt{lolv2+huawei} (Rule 1)} & \textbf{130} & 20.902 & 20.842 & $\mathbf{+0.060}$ & \textbf{$[-0.369, +0.491]$} & 0.782 & 0.830 & 50.8\% & \textbf{FAIL} ($\text{CI}_{\text{lo}} < -0.3$~dB) \\
+ & \textbf{\texttt{blur} (Rule 3)} & \textbf{40} & 23.717 & 23.470 & $\mathbf{+0.247}$ & \textbf{$[-0.344, +0.852]$} & 0.461 & 0.637 & 52.5\% & Not significant \\
+ & \textbf{\texttt{nikon} (Rule 2)} & \textbf{20} & 17.132 & 17.117 & $\mathbf{+0.015}$ & \textbf{$[-0.512, +0.637]$} & 0.961 & 0.596 & 45.0\% & Unchanged \\
+ & \texttt{pooled} & 190 & 21.098 & 21.003 & $+0.094$ & $[-0.240, +0.417]$ & 0.570 & 0.780 & 50.5\% & Statistically equivalent \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}[t!]
+    \centering
+    \includegraphics[width=\textwidth]{fig3_statistical_forest_ci.png}
+    \caption{Forest plots of 95\% Bootstrap CIs (2,000 resamples, 2-seed mean on 190 test images) for (a) RQ1 (\texttt{DarkIR-Edge} minus \texttt{Standard U-Net}), (b) RQ2 (\texttt{DarkIR-Edge} minus \texttt{no-FFT}), and (c) RQ3 ($\texttt{v4}-\texttt{v3}$) with the Guard Rule~1 threshold ($-0.3$~dB; QT1--QT3 in the figure denote Rules~1--3).}
+    \label{fig:forest_ci}
+\end{figure*}
+
+\subsection{RQ3: Effect of Multi-Domain Data Scaling (\texttt{v4} vs.\ \texttt{v3})}
+Table~\ref{tab:rq3_v4_v3} and Fig.~\ref{fig:forest_ci}c evaluate cross-stage differences $\Delta = \text{PSNR}_{\texttt{v4}} - \text{PSNR}_{\texttt{v3}}$ under each pre-registered rule. Note that \texttt{v4} simultaneously changes dataset scale ($1,600 \to 6,777$) and optimization steps ($28,000 \to 42,000$, $+50\%$), so results reflect the combined effect of the full scaling package.
+
+Guard Rule~1 fails across all three models. Lower 95\% CI bounds on \texttt{lolv2 + huawei} are $-0.519$~dB (\texttt{DarkIR-Edge}), $-0.765$~dB (\texttt{Standard U-Net}), and $-0.369$~dB (\texttt{no-FFT}), all breaching $-0.3$~dB. Rule~2 (\texttt{nikon}) shows no gain despite adding 1,000 Nikon training images. Rule~3 (\texttt{blur}) fails for all three models as every 95\% CI spans 0. Following pre-registered Rule~5, \textbf{Stage~I (\texttt{v3}) weights are retained as the official Demo checkpoint}. \texttt{Standard U-Net} is selected as the default model due to equivalent PSNR to \texttt{DarkIR-Edge} and $2.40\times$--$2.42\times$ faster FP32 inference on L4.
+
+\begin{table*}[t]
+\centering
+\caption{Diagnostic breakdown of \texttt{Illumination Gap}, luminance bias (\texttt{lum\_bias}), sharpness ratio (\texttt{sharp\_ratio}), deep-shadow error (\texttt{dark10\_mae}), and color error (\texttt{CIEDE2000}) between \texttt{v3} and \texttt{v4}.}
+\label{tab:diagnostics}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccc}
+\toprule
+Domain ($N$) & Model & \texttt{v3}: PSNR $\to$ \texttt{gtmean} (Gap) & \texttt{v4}: PSNR $\to$ \texttt{gtmean} (Gap) & \texttt{lum\_bias} \texttt{v3}$\to$\texttt{v4} & \texttt{sharp\_ratio} \texttt{v3}$\to$\texttt{v4} & \texttt{dark10\_mae} \texttt{v3}$\to$\texttt{v4} ($\downarrow$) & \texttt{CIEDE2000} \texttt{v3}$\to$\texttt{v4} ($\downarrow$) \\
+\midrule
+\multirow{3}{*}{\textbf{\texttt{blur}} (40)}
+ & \texttt{DarkIR-Edge} & $23.57 \to 25.46$ ($+1.89$) & $23.54 \to 25.75$ ($+2.21$) & $-0.35 \to -0.41$ & $0.181 \to 0.192$ & $11.51 \to 11.34$ & $6.35 \to 6.12$ \\
+ & \texttt{no-FFT} & $23.47 \to 25.43$ ($+1.96$) & $23.72 \to 25.86$ ($+2.14$) & $+1.27 \to +0.67$ & $0.177 \to 0.192$ & $12.15 \to 11.82$ & $6.36 \to 6.18$ \\
+ & \texttt{Standard U-Net} & $23.80 \to 25.46$ ($+1.65$) & $24.01 \to 25.70$ ($+1.69$) & $+1.49 \to +2.91$ & $\mathbf{0.232 \to 0.224}$ & $11.77 \to 11.69$ & $\mathbf{6.29 \to 6.02}$ \\
+\midrule
+\multirow{3}{*}{\textbf{\texttt{huawei}} (30)}
+ & \texttt{DarkIR-Edge} & $20.66 \to 22.53$ ($+1.87$) & $20.97 \to 22.62$ ($+1.66$) & $-11.60 \to -8.23$ & $0.067 \to 0.085$ & $10.55 \to \mathbf{10.46}$ & $8.68 \to \mathbf{8.42}$ \\
+ & \texttt{no-FFT} & $20.85 \to 22.75$ ($+1.90$) & $20.66 \to 22.56$ ($+1.90$) & $-8.83 \to -6.20$ & $0.066 \to 0.085$ & $\mathbf{10.48} \to 10.85$ & $\mathbf{8.39} \to 8.46$ \\
+ & \texttt{Standard U-Net} & $20.51 \to 22.53$ ($+2.02$) & $20.52 \to 22.38$ ($+1.87$) & $\mathbf{-6.47 \to -4.16}$ & $\mathbf{0.121 \to 0.115}$ & $11.44 \to 11.51$ & $8.55 \to 8.67$ \\
+\midrule
+\multirow{3}{*}{\textbf{\texttt{lolv2}} (100)}
+ & \texttt{DarkIR-Edge} & $21.07 \to 26.37$ ($+5.30$) & $20.74 \to 26.45$ ($+5.71$) & $+12.85 \to +14.95$ & $0.204 \to 0.281$ & $13.30 \to 13.03$ & $10.10 \to 10.60$ \\
+ & \texttt{no-FFT} & $20.84 \to 26.36$ ($+5.52$) & $20.98 \to 26.74$ ($+5.77$) & $+13.29 \to +16.80$ & $0.176 \to 0.288$ & $13.68 \to 13.47$ & $10.35 \to 10.66$ \\
+ & \texttt{Standard U-Net} & $21.39 \to 27.09$ ($+5.70$) & $20.86 \to 27.01$ ($+6.15$) & $\mathbf{+12.24 \to +14.85}$ & $\mathbf{0.365 \to 0.396}$ & $\mathbf{12.14 \to 12.67}$ & $\mathbf{9.70 \to 10.27}$ \\
+\midrule
+\multirow{3}{*}{\textbf{\texttt{nikon}} (20)}
+ & \texttt{DarkIR-Edge} & $16.96 \to 18.49$ ($+1.53$) & $16.96 \to 18.57$ ($+1.61$) & $-4.76 \to +2.38$ & $0.129 \to 0.184$ & $21.38 \to 23.53$ & $10.69 \to 11.03$ \\
+ & \texttt{no-FFT} & $17.12 \to 18.61$ ($+1.50$) & $17.13 \to 18.60$ ($+1.47$) & $+0.07 \to +1.24$ & $0.113 \to 0.204$ & $22.94 \to \mathbf{22.51}$ & $\mathbf{10.40} \to 10.71$ \\
+ & \texttt{Standard U-Net} & $17.15 \to 18.59$ ($+1.44$) & $16.69 \to 18.22$ ($+1.53$) & $-4.98 \to +5.93$ & $\mathbf{0.240 \to 0.282}$ & $\mathbf{19.87} \to 27.67$ & $10.75 \to 11.58$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}[t!]
+    \centering
+    \includegraphics[width=\textwidth]{fig4_illumination_diagnostics.png}
+    \caption{Multi-domain mechanistic diagnostics across 4 test splits: (a) raw PSNR vs.\ GT-mean-aligned PSNR (\texttt{psnr\_gtmean}, \texttt{Illumination Gap}) and (b) cross-domain luminance bias shift \texttt{lum\_bias} (BT.601 Y channel) from \texttt{v3} to \texttt{v4}.}
+    \label{fig:diagnostics}
+\end{figure*}
+
+\subsection{Illumination Diagnostics and Degradation Mechanisms}
+Table~\ref{tab:diagnostics} and Fig.~\ref{fig:diagnostics} summarize exploratory diagnostics (\texttt{diagnostic\_gtmean.csv}, \texttt{table\_extra.csv}). These analyses omit multiple-testing correction and use Laplacian variance as a sharpness proxy. Three mechanisms emerge:
+\begin{enumerate}
+    \item \textbf{Cross-domain exposure trade-off:} On \texttt{lolv2}, brightness-aligned structural quality (\texttt{psnr\_gtmean}) does not degrade in \texttt{v4}: \texttt{DarkIR-Edge} rises $26.37 \to 26.45$~dB, \texttt{no-FFT} rises $26.36 \to 26.74$~dB, and \texttt{Standard U-Net} holds $27.09 \to 27.01$~dB. Conversely, \texttt{Illumination Gap} widens from 5.30--5.70~dB to 5.71--6.15~dB, pulling raw PSNR down by $-0.331$~dB for \texttt{DarkIR-Edge} and $-0.530$~dB for \texttt{Standard U-Net}. This stems from \texttt{lolv2}'s per-epoch share dropping from 39.9\% to 26.6\% while \texttt{lum\_bias} shifts brighter ($+12.85 \to +14.95$ in \texttt{DarkIR-Edge}, $+12.24 \to +14.85$ in \texttt{U-Net}). That same shift alleviates underexposure on \texttt{huawei} (\texttt{lum\_bias} $-11.60 \to -8.23$, boosting \texttt{DarkIR-Edge} PSNR by $+0.304$~dB) at the cost of brighter overshoot on \texttt{lolv2}.
+    \item \textbf{Deblurring capacity saturation and \texttt{sharp\_ratio}:} Paired tests on pooled \texttt{sharp\_ratio} show \texttt{Standard U-Net} preserves higher sharpness than \texttt{DarkIR-Edge} in both \texttt{v3} (0.285 vs.\ 0.170, $\Delta = -0.116$, 95\% CI $[-0.126, -0.105]$, $p_t < 10^{-49}$) and \texttt{v4} (0.304 vs.\ 0.221, $\Delta = -0.082$, 95\% CI $[-0.092, -0.072]$, $p_t < 10^{-36}$). On \texttt{blur}, scaling data $4.65\times$ within the same 150 sequences plus 50\% more steps lifts \texttt{psnr\_gtmean} by only $+0.24$ to $+0.43$~dB, while \texttt{sharp\_ratio} stalls at 0.192--0.224.
+    \item \textbf{Deep-shadow accuracy (\texttt{dark10\_mae}) on LSRW and \texttt{nikon} variance:} On \texttt{nikon}, adding 1,000 training images flips \texttt{lum\_bias} from negative to positive ($-4.76 \to +2.38$ in \texttt{DarkIR-Edge}; $-4.98 \to +5.93$ in \texttt{U-Net}). Yet per-image \texttt{lum\_abs\_err} remains high (19.83--22.07), preventing PSNR gains. On the darkest 10\% pixels (\texttt{dark10\_mae}) in \texttt{v4}, \texttt{DarkIR-Edge} achieves lower error than \texttt{Standard U-Net} on both \texttt{huawei} (10.46 vs.\ 11.51, $\Delta = -1.045$, 95\% CI $[-1.925, -0.369]$, $p_t = 0.016$) and \texttt{nikon} (23.53 vs.\ 27.67, $\Delta = -4.132$, 95\% CI $[-6.413, -2.087]$, $p_t = 0.0016$).
+\end{enumerate}
+
+\begin{table*}[t]
+\centering
+\caption{Inference efficiency (@$600 \times 400$, \texttt{batch=1}) and training resource usage (\texttt{v4}, 42k steps, \texttt{batch=8}) on an NVIDIA L4 GPU.}
+\label{tab:efficiency}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccccccc}
+\toprule
+Architecture & Params & GFLOPs@$256^2$ & Lat. FP32 \texttt{v3}/\texttt{v4} (ms) & FPS FP32 \texttt{v3}/\texttt{v4} & Lat. FP16 \texttt{v3}/\texttt{v4} (ms) & FPS FP16 \texttt{v3}/\texttt{v4} & Inf. VRAM (FP16) & Train \texttt{v4} (it/s) & 1 Run (42k) & Train VRAM \\
+\midrule
+\texttt{DarkIR-Edge (C=24)} & 1,924,038 & 8.75 (excl. FFT) & 31.71 / 32.29 & 31.5 / 31.0 & 26.23 / 26.63 & 38.1 / 37.5 & 236.7 MB & 3.61 (probe) & 207.9 min & 4,815.9 MB (probe) \\
+\texttt{DarkIR-Edge (no-FFT)} & \textbf{1,495,422} & \textbf{7.50} & 27.31 / 27.79 & 36.6 / 36.0 & 21.57 / 21.98 & 46.4 / 45.5 & \textbf{220.6 MB} & $\sim$4.55 (wall) & 153.9 min & 3,263.8 MB (Step 0) \\
+\texttt{Standard U-Net (b=32)} & 1,928,483 & 18.45 & \textbf{13.23 / 13.37} & \textbf{75.6 / 74.8} & \textbf{11.55 / 11.81} & \textbf{86.5 / 84.6} & 269.7 MB & \textbf{13.75} (probe) & \textbf{55.4 min} & \textbf{1,471.2 MB} (probe) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}[t!]
+    \centering
+    \includegraphics[width=\textwidth]{fig5_efficiency_tradeoff.png}
+    \caption{Hardware efficiency on an NVIDIA L4 GPU: (a) theoretical spatial GFLOPs at $256 \times 256$ (excluding \texttt{rfft2}/\texttt{irfft2}), (b) actual FP32/FP16 inference latency at $600 \times 400$, and (c) pooled LPIPS vs.\ FP32 latency frontier (\texttt{v3} $\to$ \texttt{v4}).}
+    \label{fig:efficiency}
+\end{figure*}
+
+\subsection{Computational Efficiency}
+Table~\ref{tab:efficiency} reports parameter counts, spatial GFLOPs (\texttt{FlopCounterMode} at $256 \times 256$), and execution metrics on an \textbf{NVIDIA L4} GPU. Inference latency at $600 \times 400$ (\texttt{batch\_size = 1}) is averaged over 50 timed iterations after 10 warmup passes with \texttt{cuda.synchronize()}, with Peak Inference VRAM recorded in \texttt{FP16}. Note that \texttt{FlopCounterMode} excludes \texttt{torch.fft.rfft2}/\texttt{irfft2} ops. During \texttt{v4} training, throughput and Peak VRAM for \texttt{DarkIR-Edge} (3.61~it/s, 4,815.9~MB) and \texttt{Standard U-Net} (13.75~it/s, 1,471.2~MB) come from \texttt{probe\_speed} (Cell~14; Step-0 Peak VRAM is 4,793.4~MB and 1,448.3~MB, respectively). Because Cell~14 skipped \texttt{no-FFT}, its throughput ($\sim 4.55$~it/s) is computed from wall time $42{,}000 / (153.9 \times 60)$ (including validation every 5 epochs), and its 3,263.8~MB VRAM comes from \texttt{[Memory Step 0]} in Cell~18.
+
+Table~\ref{tab:efficiency} and Fig.~\ref{fig:efficiency} reveal a stark disconnect between theoretical GFLOPs and real GPU latency:
+\begin{itemize}
+    \item \texttt{DarkIR-Edge} and \texttt{no-FFT} have 52.6\% and 59.3\% lower spatial GFLOPs than \texttt{Standard U-Net} (8.75 and 7.50 vs.\ 18.45~GFLOPs).
+    \item On NVIDIA L4, however, \texttt{DarkIR-Edge}'s FP32 inference latency is $2.40\times$--$2.42\times$ higher than \texttt{Standard U-Net} (31.71--32.29~ms vs.\ 13.23--13.37~ms). Over 42,000 training steps, \texttt{Standard U-Net} trains $3.75\times$ faster (55.4 vs.\ 207.9~min) and consumes $3.27\times$ less VRAM (1,471.2 vs.\ 4,815.9~MB).
+    \item The bottleneck lies in operator structure: \texttt{Standard U-Net} uses dense $3\times 3$ convolutions with high arithmetic intensity well suited to fused cuDNN kernels (GEMM/Winograd). By contrast, \texttt{DarkIR-Edge} fragments memory bandwidth across depthwise convolutions (\texttt{groups = c}), three parallel dilated branches ($d \in \{1, 4, 9\}$), \texttt{SimpleGate}, FP32-cast \texttt{LayerNorm2d}, and \texttt{rfft2}/\texttt{irfft2} ops exiting AMP into FP32. Dropping \texttt{FreMLP} (\texttt{no-FFT}) cuts training time by 26.0\%, training VRAM by 32.2\%, and FP32 inference latency by $\sim 14\%$.
+\end{itemize}
+
+\begin{figure*}[t!]
+    \centering
+    \includegraphics[width=\textwidth]{fig_qualitative_v3.png}
+    \caption{Qualitative comparison at Stage~I (\texttt{v3}) on four representative test samples from \texttt{lolv2}, \texttt{huawei}, \texttt{nikon}, and \texttt{blur}.}
+    \label{fig:qual_v3}
+\end{figure*}
+
+\begin{figure*}[t!]
+    \centering
+    \includegraphics[width=\textwidth]{fig_qualitative_v4.png}
+    \caption{Qualitative comparison at Stage~II (\texttt{v4}) on the same four representative test samples.}
+    \label{fig:qual_v4}
+\end{figure*}
+
+\subsection{Qualitative Results}
+Figs.~\ref{fig:qual_v3} and~\ref{fig:qual_v4} show visual outputs across the four test domains for \texttt{v3} and \texttt{v4} checkpoints alongside \texttt{CLAHE}, \texttt{DarkIR-m} (CVPR'25), and \texttt{Ground Truth}. Visual inspection aligns with the quantitative diagnostics:
+\begin{itemize}
+    \item On \texttt{lolv2} (row~1) and \texttt{huawei} (row~2), \texttt{CLAHE} leaves images heavily underexposed, while \texttt{DarkIR-m} preserves clean structure but remains visibly darker than \texttt{Ground Truth} (17.59~dB on \texttt{lolv2}; 16.61~dB on \texttt{huawei}). All three multi-domain models recover brightness closer to \texttt{Ground Truth}.
+    \item On \texttt{nikon} (row~3, backlit window scene), all three multi-domain models over-brighten the window background in \texttt{v3} (\texttt{zero-shot}) relative to \texttt{Ground Truth} and \texttt{DarkIR-m} (23.91~dB). In \texttt{v4} (\texttt{in-domain}), \texttt{DarkIR-Edge} (24.39~dB) and \texttt{no-FFT} (23.89~dB) produce more balanced window tones, whereas \texttt{Standard U-Net} (21.72~dB) still tends to blow out the window area.
+    \item On \texttt{blur} (row~4), all three lightweight models restore illumination and recover readable shelf text (\texttt{SODA}, \texttt{Chronicle}), while \texttt{DarkIR-m} (26.22~dB, SSIM 0.904) retains sharper edges on small characters.
+\end{itemize}
+
+%%%%%%%%% 6. DISCUSSION
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Strengths}
+\begin{enumerate}
+    \item \textbf{Fair iso-budget experimental control:} All three architectures share identical preprocessing, loss formulation, and a fixed 70-epoch \texttt{CosineAnnealingLR} schedule. Disabling Early Stopping and evaluating \texttt{final.pt} EMA removes confounds from variable training lengths or validation-peeking.
+    \item \textbf{Leakage-proof protocol and pre-registered gates:} Sequence-level \texttt{LOL-Blur} isolation, the \texttt{gap=10} index buffer on \texttt{LSRW-Huawei}, and SHA-256 locked \texttt{val}/\texttt{test} manifests guarantee evaluation integrity. Locking the 6 \texttt{v4} decision rules upfront prevents post-hoc model selection bias (\texttt{HARKing}).
+    \item \textbf{Hardware-aware profiling and mechanistic diagnostics:} Pairing \texttt{GFLOPs} with real GPU latency exposes memory-bandwidth bottlenecks in depthwise/FFT blocks relative to dense \texttt{U-Net} convolutions. Combining \texttt{psnr\_gtmean}, \texttt{lum\_bias}, and \texttt{dark10\_mae} directly explains raw PSNR drops under mixed exposure distributions.
+    \item \textbf{Actionable architectural complementarity:} Results provide quantitative guidance for deployment trade-offs. \texttt{Standard U-Net} suits latency-critical GPU deployment ($2.40\times$--$2.42\times$ faster in FP32) and lower LPIPS; \texttt{DarkIR-Edge} offers tighter cross-seed stability and lower deep-shadow errors on LSRW sensors.
+\end{enumerate}
+
+\subsection{Limitations and Threats to Validity}
+\begin{enumerate}
+    \item \textbf{Limited seed count ($n = 2$ seeds):} Each configuration ran on 2 seeds (42 and 123). Bootstrap 95\% CIs quantify sampling uncertainty across 190 images given the 2-seed average, rather than full weight-initialization variance as with $\ge 5$ seeds.
+
+\begin{table*}[t]
+\centering
+\caption{Member information and completion assessment for the CS2203 course project deliverables.}
+\label{tab:member}
+\footnotesize
+\begin{tabular}{@{}l c >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{7.4cm} c@{}}
+\toprule
+Student & Student ID & Work Package & Deliverables Achieved & Completion \\
+\midrule
+\multirow{13}{*}{\textbf{Phạm Văn Tiến}} & \multirow{13}{*}{\texttt{26848223}}
+ & 1. Multi-domain data preparation (\texttt{v3} $\to$ \texttt{v4}) & Packaged \texttt{v3} (1,940 pairs across 4 domains) $\to$ \texttt{v4} (7,117 pairs across 5 domains, \texttt{QuotaSampler 4,800}/epoch), isolated \texttt{blur}/\texttt{huawei}, SHA-256 locked \texttt{split\_manifest.json}. & \textbf{100\%} \\
+\cmidrule(l){3-5}
+ & & 2. Models \& Baselines implementation & Implemented \texttt{Standard U-Net}, \texttt{DarkIR-Edge}, ablated \texttt{no-FFT}, loaded \texttt{DarkIR-m} reference and 4 classical baselines. & \textbf{100\%} \\
+\cmidrule(l){3-5}
+ & & 3. Training \& Statistical testing & Completed all 12 training runs (3 models $\times$ 2 seeds $\times$ 2 stages), Bootstrap 95\% CI, paired $t$-test, Wilcoxon, and \texttt{gt-mean} diagnostics. & \textbf{100\%} \\
+\cmidrule(l){3-5}
+ & & 4. Scientific report, Slides \& Demo & Completed \texttt{v3}/\texttt{v4} experiment reports, presentation slides, offline Demo app (SHA-256 sample-separation verified), and scientific manuscript. & \textbf{100\%} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+    \item \textbf{Confounded data scale and step count in Stage~II:} To preserve 2,400 samples/epoch for \texttt{lolv2 + huawei}, \texttt{v4} increased per-epoch samples from 3,200 to 4,800, raising total optimization steps by $+50\%$ ($28{,}000 \to 42{,}000$). Thus, $\texttt{v4} - \texttt{v3}$ captures the joint effect of data scaling and longer training, without isolating either factor.
+    \item \textbf{System-level comparison between \texttt{DarkIR-Edge} and \texttt{Standard U-Net}:} Comparing \texttt{DarkIR-Edge} vs.\ \texttt{no-FFT} cleanly isolates \texttt{FreMLP}. Conversely, comparing against \texttt{Standard U-Net} contrasts two complete designs differing in the \texttt{I\_max} channel, \texttt{GatedSkip}, and auxiliary supervision \texttt{L\_side}; hence total training losses of the \texttt{DarkIR-Edge} family are not directly comparable to \texttt{Standard U-Net}.
+    \item \textbf{Small per-domain sample sizes and within-sequence correlation on \texttt{blur}:} Small test sets for \texttt{nikon} (20 images) and \texttt{huawei} (30 images) yield wide CIs. On \texttt{blur}, 40 test frames come from 30 video sequences, so frames from the same sequence are correlated, potentially making Bootstrap CIs narrower than their true width.
+    \item \textbf{No paired tests on SSIM/LPIPS or blind user study:} Pre-registered test tables (\texttt{paired\_tests.csv}, \texttt{paired\_tests\_extra.csv}) test PSNR and 6 diagnostic metrics (\texttt{lum\_abs\_err}, \texttt{lum\_emd}, \texttt{ciede2000}, \texttt{sharp\_ratio}, \texttt{dark10\_mae}, \texttt{bright10\_mae}), excluding SSIM and LPIPS. Moreover, \texttt{sharp\_ratio} is only an approximate sharpness proxy, and no blind human perceptual study was conducted.
+    \item \textbf{Operational deviations and incomplete local \texttt{v4} mirror:} No-reference \texttt{Real-LOLBlur} evaluation (482 images) was auto-skipped due to missing data on Colab. In the local Google Drive archive (\texttt{colab-results/llie\_project\_v4-20261104/}), the \texttt{darkir\_edge\_seed42/} folder and 5 of 6 \texttt{history.csv} files are absent; however, \texttt{results\_per\_image.csv} and saved notebook outputs in \texttt{LLIE\_DarkIR\_Edge\_Colab\_v4.ipynb} preserve complete results for all 6 runs.
+    \item \textbf{Profiling hardware scope:} All latency and VRAM numbers were measured in PyTorch on an NVIDIA L4 server GPU and do not reflect compiled or quantized mobile/embedded execution; \texttt{FlopCounterMode} also omits \texttt{rfft2}/\texttt{irfft2} cost.
+\end{enumerate}
+
+%%%%%%%%% 7. CONCLUSION
+\section{Conclusion}
+\label{sec:conclusion}
+
+This study conducted a controlled evaluation of three lightweight architectures across two data stages (1,600 and 6,777 pairs) over a fixed 70-epoch schedule: \texttt{DarkIR-Edge} (1,924,038 parameters), \texttt{DarkIR-Edge (no-FFT)} (1,495,422 parameters), and \texttt{Standard U-Net} (1,928,483 parameters). Four conclusions follow:
+\begin{enumerate}
+    \item All three lightweight CNNs exceed \texttt{Gamma 2.2} by $+4.07$~dB to $+4.41$~dB pooled PSNR on the 190-image test set.
+    \item At 1.92M--1.93M parameters, \texttt{DarkIR-Edge} and \texttt{Standard U-Net} are statistically equivalent in pooled PSNR across both stages ($\Delta = -0.214$~dB in \texttt{v3}; $\Delta = -0.063$~dB in \texttt{v4}). \texttt{Standard U-Net} yields lower mean LPIPS (0.277 vs.\ 0.307 in \texttt{v4}), higher \texttt{sharp\_ratio}, and $2.40\times$--$2.42\times$ faster FP32 inference on an NVIDIA L4 GPU, whereas \texttt{DarkIR-Edge} shows tighter cross-seed stability and lower \texttt{dark10\_mae} on both LSRW domains.
+    \item Ablation records a null PSNR result for \texttt{FreMLP} at $\sim 1.9\text{M}$ parameters: no measurable PSNR benefit is detected in \texttt{v3} ($\Delta = +0.096$~dB) or \texttt{v4} ($\Delta = -0.131$~dB). Removing \texttt{FreMLP} saves 22.3\% of parameters and cuts FP32 inference latency by $\sim 14\%$.
+    \item Scaling to 6,777 pairs in \texttt{v4} encounters deblurring capacity saturation on \texttt{blur} and induces cross-sensor global luminance shifts (\texttt{lum\_bias}). All three models fail Guard Rule~1 on \texttt{lolv2 + huawei}, so \texttt{v3} weights are retained for the Demo under pre-registered Rule~5.
+\end{enumerate}
+
+%%%%%%%%% MEMBER INFO & DECLARATIONS (COURSE REQUIREMENT)
+\section*{Member Information \& Task Completion}
+
+This project was conducted independently by a single graduate student with \textbf{100\%} completion across all work packages (Table~\ref{tab:member}).
+
+\section*{Data \& Tool Availability Declarations}
+\begin{itemize}
+    \item \textbf{Data, Code, and Reproducibility:} All source datasets (\texttt{LOL-v2}, \texttt{LSRW-Huawei}, \texttt{LSRW-Nikon}, \texttt{LOL-Blur}) are publicly available academic benchmarks. The complete project source code, \texttt{split\_manifest.json} (with SHA-256 hashes), data preparation scripts, Colab notebooks, hyperparameter configs, and per-image evaluation CSVs are publicly available at \url{https://github.com/phamvantienkiz/low-light-image-enhancement-cnn}. Large trained model weight files are available upon academic request.
+    \item \textbf{Conflict of Interest:} The author declares no conflict of interest related to this study.
+    \item \textbf{AI Tool Disclosure:} AI tools were used to assist with numerical auditing and editing; the author verified and takes full responsibility for all content.
+\end{itemize}
+
+%%%%%%%%% REFERENCES
+{
+    \small
+    \interlinepenalty=10000
+    \balance
+    \bibliographystyle{ieeenat_fullname}
+    \bibliography{main}
+}
+
+\end{document}

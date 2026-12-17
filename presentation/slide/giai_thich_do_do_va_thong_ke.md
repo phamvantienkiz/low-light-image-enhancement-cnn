@@ -85,7 +85,7 @@ $$\text{SSIM}(x, y) = [l(x,y)]^\alpha \cdot [c(x,y)]^\beta \cdot [s(x,y)]^\gamma
 - **Thang điểm:** Từ $0.0$ đến $1.0$ (hoặc từ $0\%$ đến $100\%$).
 - $\text{SSIM} = 1.0$: Hai bức ảnh giống nhau tuyệt đối từng đường nét cấu trúc.
 - Dưới $0.40$: Cấu trúc bị phá vỡ, nhòe nhoẹt.
-- Từ $0.70\text{–}0.85$: Cấu trúc giữ lại rất tốt (các mô hình như U-Net hay DarkIR-Edge đạt $\sim 0.74\text{–}0.83$).
+- Từ $0.70\text{–}0.85$: Cấu trúc giữ lại rất tốt (các mô hình như U-Net hay DarkIR-Edge đạt $\sim 0.73\text{–}0.75$ trên toàn tập test và $0.80\text{–}0.83$ trên miền LOL-v2).
 
 ---
 
@@ -113,7 +113,7 @@ Giả sử mô hình phục hồi bức ảnh căn phòng: mọi cuốn sách, b
 - **Cách làm:** Ta lấy ảnh mô hình tạo ra, nhân chỉnh độ sáng trung bình của nó cho bằng đúng độ sáng của ảnh Ground Truth, rồi mới bấm máy tính PSNR.
 
 #### Ý nghĩa trong bài báo cáo của bạn:
-- Trên tập `LOL-v2`, PSNR thô chỉ đạt $\sim 21.0\text{ dB}$, nhưng khi tính $\text{PSNR}_{\text{gtmean}}$ thì vọt lên tận **$26.5\text{–}27.1\text{ dB}$ (tăng vọt $+5.5\text{–}+6.1\text{ dB}$)**!
+- Trên tập `LOL-v2`, PSNR thô đạt $20.74\text{–}21.39\text{ dB}$, nhưng khi tính $\text{PSNR}_{\text{gtmean}}$ thì vọt lên tận **$26.4\text{–}27.1\text{ dB}$ (tăng vọt $+5.30\text{–}+6.15\text{ dB}$)**!
 - **Ý nghĩa rút ra:** Mô hình của chúng ta khôi phục chi tiết cực kỳ nét và chuẩn, phần lớn điểm bị trừ oan uổng là do lệch độ sáng trung bình với ảnh mẫu.
 
 ---
@@ -124,7 +124,7 @@ Giả sử mô hình phục hồi bức ảnh căn phòng: mọi cuốn sách, b
   $$\text{Lum Bias} = \text{Mean}(I_{\text{pred}}) - \text{Mean}(I_{\text{gt}})$$
 - **Giá trị dương ($+$):** Mô hình có xu hướng làm ảnh sáng hơn Ground Truth.
 - **Giá trị âm ($-$):** Mô hình có xu hướng làm ảnh tối hơn Ground Truth.
-- Trong thực nghiệm v4: Khi thêm dữ liệu Nikon và Huawei (vốn là ảnh sáng), mô hình bị tăng độ lệch sáng toàn cục (`+12.8` lên `+15.3`), làm tăng điểm ở miền này nhưng lại kéo giảm điểm ở miền `LOL-v2`.
+- Trong thực nghiệm v4: Khi thêm dữ liệu Nikon và Huawei, độ lệch sáng toàn cục trên LOL-v2 dịch chuyển lên mức sáng hơn (`+12.85` lên `+14.95` ở DarkIR-Edge; `+12.24` lên `+14.85` ở U-Net), giúp cải thiện Huawei nhưng lại kéo giảm PSNR trên miền `LOL-v2`.
 
 ---
 
@@ -135,7 +135,7 @@ Giả sử mô hình phục hồi bức ảnh căn phòng: mọi cuốn sách, b
   $$\text{Sharp Ratio} = \frac{\text{Var}(\text{Laplacian}(I_{\text{pred}}))}{\text{Var}(\text{Laplacian}(I_{\text{gt}}))}$$
 - **Ý nghĩa:**
   - Bằng $1.0$: Độ sắc nét biên cạnh tương đương 100% ảnh gốc.
-  - Càng nhỏ (ví dụ $0.20$): Ảnh bị mịn mờ, viền cạnh bị nhòe (trong báo cáo, U-Net đạt $\sim 0.30$ cao hơn Edge $\sim 0.20$, giải thích vì sao U-Net nhìn sắc cạnh hơn khi khử mờ).
+  - Càng nhỏ (ví dụ $0.20$): Ảnh bị mịn mờ, viền cạnh bị nhòe (trong báo cáo ở v4, U-Net đạt $0.304$ toàn tập / $0.224$ trên blur, cao hơn DarkIR-Edge đạt $0.221$ / $0.192$, giải thích vì sao U-Net giữ biên cạnh sắc hơn).
 
 ---
 
@@ -241,9 +241,9 @@ Trong đề tài sử dụng song song 2 bài kiểm tra:
 
 Để tránh việc sau khi chạy ra kết quả mới "chữa cháy" số liệu, đồ án đã đăng ký trước 3 quy tắc vàng (QT1, QT2, QT3) để nghiệm thu:
 1. **QT1 (Đa miền - Non-inferiority):** Mở rộng tập dữ liệu không được làm suy giảm chất lượng quá mức ($\Delta\text{PSNR} \ge -0.3\text{ dB}$).
-   - *Kết quả thực nghiệm:* Vi phạm QT1 trên miền LOL-v2 do hiện tượng kéo co độ sáng giữa các miền. Báo cáo trung thực kết quả âm này là một điểm cộng học thuật rất lớn.
+   - *Kết quả thực nghiệm:* Cả 3 mô hình đều vi phạm QT1 trên tổ hợp `lolv2 + huawei` (130 ảnh, $\text{CI}_{\text{lo}} < -0.3\text{ dB}$) do hiện tượng kéo co độ sáng giữa các miền (nổi bật trên LOL-v2). Báo cáo trung thực kết quả âm này là một điểm cộng học thuật rất lớn.
 2. **QT2 (Nikon - Exposure Ambiguity):** Kiểm tra xem việc thêm ảnh Nikon vào train có giúp mô hình nắm bắt độ phơi sáng không.
-   - *Kết quả:* Không đổi ($p = 0.987$, CI chứa 0) do tính bất định độ phơi sáng của ảnh cảm biến Nikon.
+   - *Kết quả:* Không đổi ($p_t = 0.986$, CI chứa 0) do tính bất định độ phơi sáng của ảnh cảm biến Nikon.
 3. **QT3 (Blur - Saturation):** Kiểm tra xem tăng gấp 4 lần dữ liệu ảnh nhòe mờ có giúp mô hình khử mờ tốt như mô hình DarkIR-m lớn không.
    - *Kết quả:* Bão hòa dung lượng (~1.9M tham số không đủ sức chứa thêm tri thức khử mờ).
 
