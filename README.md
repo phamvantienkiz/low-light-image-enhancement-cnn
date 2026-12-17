@@ -1,390 +1,141 @@
-# 🌟 Tăng Cường Chất Lượng Ảnh Trong Điều Kiện Thiếu Sáng Bằng Mạng Nơ-ron Tích Chập (CNN)
+# Tăng Cường Chất Lượng Ảnh Trong Điều Kiện Thiếu Sáng Bằng Mạng Nơ-Ron Tích Chập
 
-### _Low-Light Image Enhancement Using a Lightweight Convolutional Neural Network_
+> **An Empirical Evaluation of a Compact Spatial–Frequency Network and a Lightweight U-Net for Multi-Domain Low-Light Image Enhancement**
 
-<div align="center">
+- **Học phần:** Xử Lý Ảnh và Thị Giác Máy Tính (CS2203) — Khoa Khoa học Máy tính, Trường Đại học Công nghệ Thông tin, ĐHQG-HCM (UIT)
+- **Học viên thực hiện:** Phạm Văn Tiến — **MSHV:** `26848223` (`26848223@grad.uit.edu.vn`)
+- **Mức độ hoàn thành:** 100%
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![License](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
-[![Dataset](https://img.shields.io/badge/Datasets-LOL--v1_%7C_LOL--v2_%7C_ExDark-orange.svg)](#-các-bộ-dữ-liệu-thực-nghiệm-datasets)
-[![Metrics](https://img.shields.io/badge/Metrics-PSNR_%7C_SSIM-brightgreen.svg)](#-phương-pháp-đánh-giá--đối-chuẩn-evaluation--benchmarks)
-[![Status](https://img.shields.io/badge/Status-In_Development-yellow.svg)](#-lộ-trình-phát-triển-roadmap)
+---
+
+## 1. Tổng Quan Đề Tài
+
+Đề tài thực hiện đánh giá thực nghiệm có kiểm soát ở ngân sách nhẹ ($\le 2.0\text{M}$ tham số) với **một bộ trọng số duy nhất** cho bài toán tăng cường ảnh thiếu sáng đa miền cảm biến (kết hợp nhiễu hạt và mờ chuyển động):
+
+- **Ba mô hình đối chứng chính:**
+  - `DarkIR-Edge` ($C=24$, **1,924,038** tham số): khung `DarkIR` + kênh tiên nghiệm `Max-RGB` + cổng `GatedSkip`.
+  - `DarkIR-Edge (no-FFT)` (**1,495,422** tham số): biến thể cắt bỏ nhánh tần số `FreMLP` ($-22.3\%$ tham số).
+  - `Standard U-Net` ($C_{\text{base}}=32$, **1,928,483** tham số): mốc tích chập đặc cùng độ sâu 3 tầng.
+- **Đối chuẩn mở rộng:** 4 phương pháp cổ điển (`Input`, `CLAHE`, `MSRCR`, `Gamma 2.2`) và mốc tham chiếu `DarkIR-m` (CVPR 2025, 3.322M tham số, huấn luyện chuyên biệt trên `LOL-Blur`).
+- **Quy trình 2 giai đoạn (cố định 70 epochs, tắt Early Stopping, đánh giá EMA `final.pt` trên cùng tập Val 150 ảnh & Test 190 ảnh, 2 seeds `{42, 123}`):**
+  - **Giai đoạn I (`v3`):** 1,600 cặp huấn luyện trên 3 miền (`lolv2`, `huawei`, `blur`), 28,000 bước (`nikon` là `zero-shot`).
+  - **Giai đoạn II (`v4`):** Mở rộng $4.24\times$ lên 6,777 cặp trên 5 miền (`lolv2`, `huawei`, `blur`, `nikon`, `lolv2syn`), lấy mẫu hạn ngạch `QuotaSampler` 4,800 mẫu/epoch, 42,000 bước (`nikon` chuyển sang `in-domain`).
 
 <p align="center">
-  <b>Một giải pháp Deep Learning gọn nhẹ (Lightweight CNN) dựa trên kiến trúc Compact U-Net nhằm khôi phục độ sáng, độ tương phản và chi tiết không gian cho ảnh chụp ban đêm/thiếu sáng.</b>
+  <img src="presentation/paper-report/figures/fig1_darkir_edge_architecture.png" alt="DarkIR-Edge Architecture" width="95%">
 </p>
 
-</div>
+---
+
+## 2. Kết Quả Thực Nghiệm Chính
+
+### Bảng đối chuẩn trên tập kiểm thử 190 ảnh (`final.pt` EMA, Epoch 70)
+
+| Phương pháp / Kiến trúc | Tham số | `blur` (40) | `huawei` (30) | `lolv2` (100) | `nikon` (20) | **PSNR Pooled ↑** | **SSIM Pooled ↑** | **LPIPS Pooled ↓** | **Latency FP32 (L4)** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Input` (Low-Light) | -- | 10.549 | 9.062 | 9.718 | 9.303 | 9.746 | 0.217 | 0.554 | -- |
+| `CLAHE` | -- | 12.899 | 10.392 | 11.537 | 11.040 | 11.590 | 0.405 | 0.466 | -- |
+| `MSRCR` (Retinex) | -- | 12.195 | 11.441 | 12.032 | 13.446 | 12.122 | 0.410 | 0.471 | -- |
+| `Gamma 2.2` | -- | 18.092 | 15.078 | 17.268 | 15.416 | 16.901 | 0.595 | 0.356 | -- |
+| **GĐ I (`v3`) — `DarkIR-Edge (no-FFT)`** | 1.495M | 23.470 | **20.848** | 20.840 | 17.117 | 21.003 | 0.732 | 0.350 | 27.31 ms (36.6 FPS) |
+| **GĐ I (`v3`) — `DarkIR-Edge (ours)`** | 1.924M | 23.568 | 20.664 | 21.072 | 16.955 | 21.100 | 0.733 | 0.341 | 31.71 ms (31.5 FPS) |
+| **GĐ I (`v3`) — `Standard U-Net`** | 1.928M | **23.803** | 20.512 | **21.391** | **17.147** | **21.313** | **0.747** | **0.279** | **13.23 ms (75.6 FPS)** |
+| **GĐ II (`v4`) — `DarkIR-Edge (no-FFT)`** | 1.495M | 23.717 | 20.658 | **20.975** | **17.132** | **21.098** | 0.743 | 0.303 | 27.79 ms (36.0 FPS) |
+| **GĐ II (`v4`) — `DarkIR-Edge (ours)`** | 1.924M | 23.537 | **20.968** | 20.740 | 16.961 | 20.967 | 0.743 | 0.307 | 32.29 ms (31.0 FPS) |
+| **GĐ II (`v4`) — `Standard U-Net`** | 1.928M | **24.009** | 20.517 | 20.861 | 16.686 | 21.030 | **0.745** | **0.277** | **13.37 ms (74.8 FPS)** |
+| *Tham chiếu: `DarkIR-m` (CVPR'25)* | *3.322M* | *27.366* | *18.627* | *20.010* | *16.425* | *20.963* | *0.728* | *0.233* | -- |
+
+### Bốn phát hiện cốt lõi (Kiểm định ghép cặp Bootstrap 95% CI, paired *t*-test, Wilcoxon)
+
+1. **Vượt trội phương pháp cổ điển:** Cả 3 mạng CNN vượt `Gamma 2.2` từ **+4.07 đến +4.41 dB** PSNR và vượt `CLAHE`/`MSRCR` trên **+8.8 dB**.
+2. **RQ1 (`DarkIR-Edge` vs `Standard U-Net`):** Tương đương thống kê về PSNR gộp ở cả `v3` ($\Delta = -0.214$ dB, 95% CI $[-0.530, +0.132]$) và `v4` ($\Delta = -0.063$ dB, CI $[-0.360, +0.229]$). `Standard U-Net` đạt LPIPS thấp hơn (`0.277` vs `0.307`) và nhanh hơn **2.40×–2.42×** trên GPU L4; ngược lại `DarkIR-Edge` ổn định giữa các seeds hơn và giảm sai số vùng tối sâu (`dark10_mae`) trên LSRW.
+3. **RQ2 (Cắt bỏ `FreMLP`):** Không phát hiện lợi ích PSNR đo được ở quy mô $C=24$ (`v3`: $+0.096$ dB; `v4`: $-0.131$ dB). Bỏ `FreMLP` tiết kiệm **22.3%** tham số và giảm ~14% độ trễ FP32.
+4. **RQ3 (Mở rộng đa miền `v4` vs `v3`):** Mở rộng lên 6,777 cặp gặp bão hòa dung lượng khử mờ và xung đột độ sáng đa cảm biến (`Illumination Gap`, `lum_bias`). Cả 3 mô hình không đạt Quy tắc bảo vệ 1 ($\text{CI}_{\text{lo}} < -0.3$ dB trên `lolv2 + huawei`), nên giữ trọng số **`v3`** cho Demo theo Quy tắc 5 đăng ký trước.
+
+<p align="center">
+  <img src="presentation/paper-report/figures/fig_qualitative_v3.png" alt="Qualitative Results v3" width="95%">
+</p>
 
 ---
 
-## 📌 Mục Lục (Table of Contents)
+## 3. Danh Mục Tài Liệu & Sản Phẩm Chính
 
-1. [Giới Thiệu Đề Tài (Overview)](#-giới-thiệu-đề-tài-overview)
-2. [Đặc Trưng Bài Toán (Problem Statement)](#-đặc-trưng-bài-toán-problem-statement)
-3. [Kiến Trúc Mô Hình (Model Architecture)](#-kiến-trúc-mô-hình-model-architecture)
-4. [Các Bộ Dữ Liệu Thực Nghiệm (Datasets)](#-các-bộ-dữ-liệu-thực-nghiệm-datasets)
-5. [Phương Pháp Đánh Giá & Đối Chuẩn (Evaluation & Benchmarks)](#-phương-pháp-đánh-giá--đối-chuẩn-evaluation--benchmarks)
-6. [Cấu Trúc Thư Mục (Project Structure)](#-cấu-trúc-thư-mục-project-structure)
-7. [Cài Đặt & Hướng Dẫn Chạy (Quick Start)](#-cài-đặt--hướng-dẫn-chạy-quick-start)
-8. [Lộ Trình Phát Triển (Roadmap)](#-lộ-trình-phát-triển-roadmap)
-9. [Tài Liệu Tham Khảo (References)](#-tài-liệu-tham-khảo-references)
-10. [Giấy Phép (License)](#-giấy-phép-license)
+### 3.1. Bài báo khoa học (Paper — định dạng CVPR)
 
----
+| Tài liệu | Đường dẫn | Mô tả |
+| :--- | :--- | :--- |
+| **Báo cáo PDF (Tiếng Việt)** | [`presentation/paper-report/main.pdf`](presentation/paper-report/main.pdf) | Bản nộp chính thức tiếng Việt (13 trang, chuẩn CVPR) |
+| **Báo cáo PDF (Tiếng Anh)** | [`presentation/paper-report/main_en.pdf`](presentation/paper-report/main_en.pdf) | Bản dịch khoa học tiếng Anh (13 trang, chuẩn CVPR) |
+| **Mã nguồn LaTeX & BibTeX** | [`main.tex`](presentation/paper-report/main.tex) · [`main_en.tex`](presentation/paper-report/main_en.tex) · [`main.bib`](presentation/paper-report/main.bib) | Mã nguồn XeTeX/Tectonic và 15 tài liệu tham khảo |
+| **Bản thảo Markdown** | [`presentation/paper-report/paper_scientific_draft.md`](presentation/paper-report/paper_scientific_draft.md) | Bản nháp đầy đủ dạng Markdown 1 cột |
+| **Hình vẽ & Biểu đồ khoa học** | [`presentation/paper-report/figures/`](presentation/paper-report/figures/) | Toàn bộ 7 hình chính (PNG/SVG) và script tạo hình trong [`scripts/`](presentation/paper-report/scripts/) |
 
-## 📖 Giới Thiệu Đề Tài (Overview)
+### 3.2. Slide thuyết trình & Demo
 
-Chụp ảnh trong điều kiện ánh sáng yếu (Low-Light Photography) là một thách thức kinh điển trong thị giác máy tính (Computer Vision) và xử lý ảnh số. Khi chụp trong môi trường thiếu sáng, cảm biến camera phải tăng độ nhạy sáng (ISO) hoặc kéo dài thời gian phơi sáng, dẫn đến các hệ quả tiêu cực:
+| Tài liệu | Đường dẫn | Mô tả |
+| :--- | :--- | :--- |
+| **Slide báo cáo (PDF / PPTX)** | [`presentation/slide/slides.pdf`](presentation/slide/slides.pdf) · [`slides.pptx`](presentation/slide/slides.pptx) | Bản slide trình bày đồ án |
+| **Slide HTML tương tác** | [`presentation/slide/index.html`](presentation/slide/index.html) | Mã nguồn HTML/CSS/JS của bộ slide |
+| **Kịch bản & Giải thích độ đo** | [`kich_ban_thuyet_trinh.pdf`](presentation/slide/kich_ban_thuyet_trinh.pdf) · [`giai_thich_do_do_va_thong_ke.pdf`](presentation/slide/giai_thich_do_do_va_thong_ke.pdf) | Kịch bản trình bày và tài liệu giải thích chỉ số thống kê |
+| **Ứng dụng Demo offline** | [`presentation/demo/app.py`](presentation/demo/app.py) | Demo trực quan so sánh mô hình (kèm ảnh mẫu preset tách biệt bằng SHA-256) |
 
-- **Ảnh tối, độ tương phản thấp (Low contrast & underexposure)**.
-- **Nhiễu hạt nghiêm trọng (Sensor noise / Grain artifacts)**.
-- **Biến dạng màu sắc (Color distortion & color casting)**.
-- **Mất mát chi tiết cấu trúc và biên cạnh (Edge & fine detail degradation)**.
+### 3.3. Kế hoạch & Báo cáo kết quả thực nghiệm (`v3` & `v4`)
 
-Đề tài **"Tăng cường chất lượng ảnh trong điều kiện thiếu sáng bằng mạng nơ-ron tích chập (CNN)"** tập trung nghiên cứu và hiện thực hóa một mạng nơ-ron tích chập gọn nhẹ (**Lightweight CNN**) theo mô hình học ánh xạ ảnh-sang-ảnh (**Image-to-Image translation**). Mô hình học cách khôi phục trực tiếp ảnh thiếu sáng $I_{low}$ thành ảnh đủ sáng có độ trung thực cao $I_{enhanced}$, cân bằng giữa hiệu năng phục hồi và chi phí tính toán để phù hợp triển khai trên các thiết bị tài nguyên giới hạn.
+| Tài liệu | Đường dẫn | Mô tả |
+| :--- | :--- | :--- |
+| **Kế hoạch thực nghiệm `v3`** | [`presentation/report/ke_hoach_v3.md`](presentation/report/ke_hoach_v3.md) | Thiết kế đối chứng công bằng 3 mô hình trên 1,600 cặp (3 miền) |
+| **Kế hoạch thực nghiệm `v4`** | [`presentation/report/ke_hoach_v4.md`](presentation/report/ke_hoach_v4.md) | Kế hoạch mở rộng 5 miền & khóa 6 quy tắc kiểm định trước thực nghiệm |
+| **Kế hoạch dữ liệu `v4`** | [`presentation/report/ke_hoach_v4_du_lieu.md`](presentation/report/ke_hoach_v4_du_lieu.md) | Chi tiết `QuotaSampler`, cách ly `LOL-Blur` & vùng đệm `LSRW-Huawei` |
+| **Kế hoạch Notebook `v4`** | [`presentation/report/ke_hoach_v4_notebook.md`](presentation/report/ke_hoach_v4_notebook.md) | Cấu trúc cell và luồng chạy huấn luyện/đánh giá `v4` trên Colab |
+| **Báo cáo kết quả `v3`** | [`presentation/report/Bao_Cao_Ket_Qua_v3_LLIE_DarkIR_Edge.md`](presentation/report/Bao_Cao_Ket_Qua_v3_LLIE_DarkIR_Edge.md) | Tổng hợp đầy đủ kết quả định lượng, thống kê và trực quan Giai đoạn I |
+| **Báo cáo kết quả `v4`** | [`presentation/report/Bao_Cao_Ket_Qua_v4_LLIE_DarkIR_Edge.md`](presentation/report/Bao_Cao_Ket_Qua_v4_LLIE_DarkIR_Edge.md) | Tổng hợp kết quả Giai đoạn II, kiểm định `v4 - v3` và chẩn đoán cơ chế |
 
----
+### 3.4. Notebook Colab & Dữ liệu kết quả thực nghiệm
 
-## 🎯 Đặc Trưng Bài Toán (Problem Statement)
-
-```
-       [ Ảnh Thiếu Sáng (Input) ]
-       - Độ rọi thấp, tương phản kém
-       - Nhiễu hạt cảm biến (Poisson/Gaussian)
-       - Mất kết cấu vi mô (Texture loss)
-                  │
-                  ▼
-       ┌───────────────────────────┐
-       │      Lightweight CNN      │
-       │     (Compact U-Net)       │
-       └───────────────────────────┘
-                  │
-                  ▼
-       [ Ảnh Đã Tăng Cường (Output) ]
-       - Độ sáng tự nhiên, tương phản cao
-       - Triệt tiêu nhiễu, bảo toàn màu sắc
-       - Biên cạnh sắc nét, giàu chi tiết
-```
-
-### Mục Tiêu Cốt Lõi:
-
-1. **Lightweight & Efficient**: Thiết kế số lượng tham số nhỏ (parameters) và số phép tính dấu phẩy động thấp (FLOPs), cho phép suy luận nhanh.
-2. **Detail Preservation via Skip Connections**: Kết hợp các liên kết tắt để chuyển giao thông tin không gian độ phân giải cao từ bộ mã hóa (Encoder) sang bộ giải mã (Decoder), ngăn ngừa hiện tượng mờ nhòe (blurriness).
-3. **End-to-End Image-to-Image Learning**: Ánh xạ trực tiếp từ không gian ảnh tối sang không gian ảnh sáng mà không cần các bước tiền/hậu xử lý thủ công phức tạp.
+| Tài liệu | Đường dẫn | Mô tả |
+| :--- | :--- | :--- |
+| **Notebook Colab `v3`** | [`colab-results/LLIE_DarkIR_Edge_Colab_v3.ipynb`](colab-results/LLIE_DarkIR_Edge_Colab_v3.ipynb) | Mã nguồn huấn luyện & kiểm định 6 lượt chạy `v3` (NVIDIA L4) |
+| **Notebook Colab `v4`** | [`colab-results/LLIE_DarkIR_Edge_Colab_v4.ipynb`](colab-results/LLIE_DarkIR_Edge_Colab_v4.ipynb) | Mã nguồn huấn luyện & kiểm định 6 lượt chạy `v4` (`QuotaSampler`, NVIDIA L4) |
+| **Kết quả thực tế `v3`** | [`colab-results/llie_project_v3-20261102/`](colab-results/llie_project_v3-20261102/) | Tệp CSV kết quả từng ảnh, kiểm định thống kê và hình xuất từ Colab `v3` |
+| **Kết quả thực tế `v4`** | [`colab-results/llie_project_v4-20261104/`](colab-results/llie_project_v4-20261104/) | Tệp CSV kết quả từng ảnh, chẩn đoán `gt-mean` và hình xuất từ Colab `v4` |
 
 ---
 
-## 🧠 Kiến Trúc Mô Hình (Model Architecture)
+## 4. Cấu Trúc Thư Mục Chính
 
-Mô hình được phát triển dựa trên biến thể **Compact U-Net** tối ưu hóa cho bài toán phục hồi ảnh:
-
-```mermaid
-flowchart LR
-    In["Input Image\n(3, H, W)"] --> Enc1["Enc Block 1\n(C=32)"]
-    Enc1 -->|"Downsample (Stride 2)"| Enc2["Enc Block 2\n(C=64)"]
-    Enc2 -->|"Downsample (Stride 2)"| Enc3["Enc Block 3\n(C=128)"]
-
-    Enc3 -->|"Downsample"| Bottleneck["Bottleneck Block\n(C=256)"]
-
-    Bottleneck -->|"Upsample"| Dec3["Dec Block 3\n(C=128)"]
-    Enc3 -.->|"Skip Connection (Concat)"| Dec3
-
-    Dec3 -->|"Upsample"| Dec2["Dec Block 2\n(C=64)"]
-    Enc2 -.->|"Skip Connection (Concat)"| Dec2
-
-    Dec2 -->|"Upsample"| Dec1["Dec Block 1\n(C=32)"]
-    Enc1 -.->|"Skip Connection (Concat)"| Dec1
-
-    Dec1 --> OutConv["Conv 1x1 + Sigmoid\n(Output: 3, H, W)"]
-    OutConv --> Out["Enhanced Image"]
-```
-
-### Các Khối Thành Phần Chính:
-
-- **Encoder (Mã hóa đa tầng):** Sử dụng các khối `Conv2d + BatchNorm/InstanceNorm + LeakyReLU` để trích xuất đặc trưng ngữ nghĩa và ngữ cảnh ở nhiều tỷ lệ không gian.
-- **Skip Connections (Kết nối tắt):** Nối trực tiếp tensor đặc trưng từ mỗi tầng Encoder sang Decoder tương ứng. Giúp giữ lại chi tiết cạnh biên, kết cấu tần số cao và hỗ trợ dòng gradient lan truyền ổn định trong quá trình huấn luyện.
-- **Decoder (Giải mã & Tái tạo):** Dùng `Bilinear Upsampling` (hoặc `ConvTranspose2d`) kết hợp convolution để phục hồi kích thước không gian nguyên bản của ảnh.
-- **Output Layer:** Lớp tích chập $1 \times 1$ kết hợp hàm kích hoạt `Sigmoid` đảm bảo giá trị pixel đầu ra chuẩn hóa trong khoảng $[0, 1]$.
-
-### Hàm Mất Mát Kết Hợp (Composite Loss Function):
-
-Mô hình tối ưu hóa hàm mất mát kết hợp đa thành phần:
-
-$$\mathcal{L}_{Total} = \mathcal{L}_{1} + \lambda_{SSIM} \mathcal{L}_{SSIM} + \lambda_{Percep} \mathcal{L}_{Percep}$$
-
-- **$\mathcal{L}_{1}$ (Pixel-wise L1 Loss):** Đảm bảo độ sáng tổng thể và độ chính xác màu ở mức điểm ảnh, hạn chế mờ nhòe so với L2.
-- **$\mathcal{L}_{SSIM}$ (Structural Similarity Loss):** Bảo toàn cấu trúc cục bộ, tương phản và cảm nhận thị giác người.
-- **$\mathcal{L}_{Percep}$ (Perceptual Loss - VGG):** Trích xuất đặc trưng sâu từ mạng VGG tiền huấn luyện để giữ chi tiết kết cấu tự nhiên.
-
----
-
-## 📂 Các Bộ Dữ Liệu Thực Nghiệm (Datasets)
-
-Để đảm bảo tính khoa học và toàn diện trong quá trình huấn luyện và kiểm thử, dự án tích hợp và hỗ trợ đa dạng các bộ dữ liệu Low-Light Image Enhancement (LLIE) chuẩn mực, bao gồm dữ liệu chụp thực tế có cặp đối ứng (paired real-captured), dữ liệu tổng hợp (synthetic), và dữ liệu chụp đêm khắc nghiệt từ thực tế (unpaired in-the-wild).
-
-### 1. Bảng Tổng Hợp Các Bộ Dữ Liệu
-
-| Bộ Dữ Liệu | Phân Nhánh | Loại Dữ Liệu | Số Cặp Train | Số Cặp Test | Đặc Điểm & Vai Trò Trong Đề Tài |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| **LOL-v1** *(Wei et al., BMVC 2018)* | Standard | Paired (Chụp thật) | 485 | 15 | Benchmark cơ sở kinh điển. Cố định camera, thay đổi ISO/thời gian phơi sáng. |
-| **LOL-v2 (Real)** *(Yang et al., IJCV 2021)* | `Real_captured` | Paired (Chụp thật) | 689 | 100 | Mở rộng số lượng cảnh trong nhà/ngoài trời, nhiễu thực tế phức tạp và đa dạng hơn. |
-| **LOL-v2 (Synthetic)** *(Yang et al., IJCV 2021)* | `Synthetic` | Paired (Tổng hợp) | 900 | 100 | Sinh từ ảnh đủ sáng qua phân rã Retinex và điều chỉnh độ phơi sáng, đa dạng kết cấu. |
-| **ExDark** *(Loh et al., CVIU 2019)* | `In-the-wild` | Unpaired (Chụp thật) | — | 7,363 ảnh | Dữ liệu đêm tối cực đoan (10 môi trường ánh sáng yếu). Đánh giá khả năng tổng quát hóa (Zero-shot test). |
-
----
-
-### 2. Cấu Trúc Tổ Chức Thư Mục Dữ Liệu
-
-Thư mục `datasets/` trong dự án được tổ chức đồng bộ và phân tách rõ ràng như sau:
-
-```
-datasets/
-├── LOLv1Dataset/
-│   └── lol_dataset/
-│       ├── our485/                     # Tập huấn luyện LOL-v1 (485 cặp ảnh)
-│       │   ├── low/                    # Ảnh chụp thiếu sáng đầu vào (400 x 600)
-│       │   └── high/                   # Ảnh Ground Truth phơi sáng chuẩn
-│       └── eval15/                     # Tập kiểm thử chuẩn LOL-v1 (15 cặp ảnh)
-│           ├── low/                    # Ảnh test thiếu sáng
-│           └── high/                   # Ảnh test đủ sáng Ground Truth
-│
-├── LOL-v2/                             # Bộ dữ liệu mở rộng LOL phiên bản 2
-│   ├── Real_captured/                  # Nhánh ảnh chụp thực nghiệm thực tế
-│   │   ├── Train/                      # 689 cặp huấn luyện
-│   │   │   ├── Low/                    # Ảnh thiếu sáng
-│   │   │   └── Normal/                 # Ảnh bình thường
-│   │   └── Test/                       # 100 cặp kiểm thử
-│   │       ├── Low/                    # Ảnh test thiếu sáng
-│   │       └── Normal/                 # Ảnh test bình thường
-│   └── Synthetic/                      # Nhánh ảnh tổng hợp mô phỏng
-│       ├── Train/                      # 900 cặp huấn luyện
-│       │   ├── Low/                    # Ảnh tổng hợp thiếu sáng
-│       │   └── Normal/                 # Ảnh gốc đủ sáng
-│       └── Test/                       # 100 cặp kiểm thử
-│           ├── Low/                    # Ảnh test tổng hợp thiếu sáng
-│           └── Normal/                 # Ảnh test gốc
-│
-└── ExDark/                             # Exclusively Dark Dataset
-    └── [Annotations & Images]          # 7,363 ảnh phục vụ kiểm thử ngoại suy thực tế
-```
-
----
-
-### 3. Phân Tích Chi Tiết Từng Bộ Dữ Liệu
-
-#### 🔹 LOL-v1 Dataset (Low-Light Dataset v1)
-- **Nguồn gốc:** Đề xuất bởi Wei et al. (BMVC 2018) trong công trình RetinexNet.
-- **Quy trình thu thập:** Sử dụng máy ảnh DSLR cố định chân máy (tripod), tinh chỉnh thời gian phơi sáng và ISO để thu được cặp ảnh cùng một góc nhìn tuyệt đối mà không bị dịch chuyển điểm ảnh (pixel alignment chuẩn xác).
-- **Phân bổ:** 485 cặp huấn luyện và 15 cặp đánh giá với độ phân giải gốc $400 \times 600$.
-- **Vai trò trong đề tài:** Là **benchmark cốt lõi** để huấn luyện mô hình Compact U-Net và đối chuẩn trực tiếp với các phương pháp truyền thống (HE, CLAHE, Retinex).
-
-#### 🔹 LOL-v2 Dataset (Real-captured & Synthetic)
-- **Nguồn gốc:** Giới thiệu bởi Yang et al. (IJCV 2021) nhằm khắc phục nhược điểm quy mô nhỏ của LOL-v1.
-- **Nhánh Real_captured (789 cặp):** Tăng cường số lượng cảnh thực tế (689 train, 100 test), thu thập trong nhiều khung cảnh phức tạp hơn (cảnh đường phố đêm, văn phòng, ánh sáng hắt ngược) với mức độ nhiễu cảm biến chân thực.
-- **Nhánh Synthetic (1,000 cặp):** 900 cặp train và 100 cặp test được tổng hợp từ dữ liệu ảnh chất lượng cao thông qua mô hình phân rã độ phản xạ và độ rọi Retinex, giúp mạng học được các phân phối ánh sáng phi tuyến phong phú.
-- **Vai trò trong đề tài:** Dùng để mở rộng kiểm nghiệm năng lực học sâu của CNN, kiểm chứng tính ổn định khi mở rộng quy mô dữ liệu.
-
-#### 🔹 ExDark Dataset (Exclusively Dark)
-- **Nguồn gốc:** Công bố bởi Loh et al. (CVIU 2019).
-- **Quy mô & Đặc trưng:** Gồm 7,363 ảnh chụp thực tế hoàn toàn trong môi trường thiếu sáng tự nhiên đến cực đoan, bao gồm 10 loại điều kiện ánh sáng (Low light, Ambient light, Indoor, Outdoor, Dusk, Night, Twilight, v.v.).
-- **Vai trò trong đề tài:** Được sử dụng cho pha **In-the-wild / Zero-shot Inference Test** để đánh giá trực quan chất lượng phục hồi và độ ổn định của mô hình khi xử lý ảnh thực tế không có Ground Truth tương ứng.
-
----
-
-### 4. Pipeline Tiền Xử Lý & Tăng Cường Dữ Liệu (Preprocessing & Augmentation)
-
-Nhằm tối ưu hóa hiệu quả huấn luyện cho mạng CNN nhẹ và chống hiện tượng quá khớp (overfitting), pipeline xử lý dữ liệu được thiết kế theo các bước:
-
-```
-[ Ảnh Gốc (Low & High) ]
-         │
-         ▼
-[ Random Crop (256 x 256) ] ────────► Giữ tỷ lệ không gian, giảm tải GPU VRAM
-         │
-         ▼
-[ Data Augmentation ]
-  - Random Horizontal Flip (p=0.5)
-  - Random Vertical Flip (p=0.5)
-  - Random Rotation (90°, 180°, 270°)
-         │
-         ▼
-[ Chuẩn Hóa Pixel ] ────────────────► Ánh xạ dải [0, 255] về tensor [0.0, 1.0]
-         │
-         ▼
-[ DataLoader Batching ] ────────────► Cung cấp mini-batch cho Compact U-Net
-```
-
-- **Patch Training:** Huấn luyện trên các patch $256 \times 256$ cắt ngẫu nhiên giúp mạng tập trung vào các đặc trưng cục bộ (texture, edge) và đồng thời tăng tốc độ hội tụ.
-- **Evaluation / Test Inference:** Giữ nguyên độ phân giải gốc của ảnh test (hoặc thêm padding bội số của 16/32 để tương thích hoàn toàn với các tầng downsample của U-Net) nhằm đảm bảo kết quả PSNR/SSIM khách quan nhất.
-
----
-
-## 📊 Phương Pháp Đánh Giá & Đối Chuẩn (Evaluation & Benchmarks)
-
-### 1. Độ Đo Khách Quan (Objective Metrics)
-
-- **PSNR (Peak Signal-to-Noise Ratio):** Đo lường tỷ số tín hiệu cực đại trên nhiễu giữa ảnh phục hồi và Ground Truth (tính bằng dB). Giá trị càng cao, ảnh phục hồi càng ít sai khác.
-
-  $$\text{PSNR} = 10 \cdot \log_{10} \left( \frac{\text{MAX}^2}{\text{MSE}} \right)$$
-
-- **SSIM (Structural Similarity Index Measure):** Đánh giá độ tương đồng cấu trúc dựa trên ba yếu tố: độ chói (luminance), độ tương phản (contrast) và cấu trúc (structure). Giá trị dao động trong khoảng $[-1, 1]$ (càng gần 1 càng tốt).
-
-### 2. Các Phương Pháp Đối Chuẩn (Baselines)
-
-Dự án so sánh mô hình đề xuất với cả hai nhóm phương pháp:
-
-1. **Phương pháp xử lý ảnh truyền thống:**
-   - **HE (Histogram Equalization):** Cân bằng lược đồ độ sáng toàn cục.
-   - **CLAHE (Contrast Limited Adaptive Histogram Equalization):** Cân bằng lược đồ thích nghi giới hạn độ tương phản cục bộ.
-   - **Retinex-based (SSR, MSR):** Phân tích ảnh thành phản xạ (reflectance) và độ rọi (illumination).
-2. **Đối chiếu với các công trình hiện đại (CVF 2024–2026):**
-   - Nghiên cứu các xu hướng tiên tiến trong các hội nghị hàng đầu (CVPR / ICCV / ECCV giai đoạn 2024–2026) như mô hình khuếch tán (Diffusion-based LLIE), mô hình Transformer đa quy mô, và Retinex học sâu.
-   - Đối chiếu nhằm làm nổi bật ưu thế của giải pháp CNN nhẹ: **tốc độ suy luận cao, tiêu thụ ít bộ nhớ GPU, cài đặt đơn giản nhưng vẫn đạt chất lượng vượt trội so với các thuật toán truyền thống.**
-
-### Bảng Kết Quả Kỳ Vọng / Tham Chiếu (Benchmark Template)
-
-| Phương Pháp               | Loại Tiếp Cận             |     PSNR (dB) ↑     |       SSIM ↑       | Số Tham Số (Params) | Tốc Độ (FPS) |
-| :------------------------ | :------------------------ | :-----------------: | :----------------: | :-----------------: | :----------: |
-| **Input (Low-Light)**     | -                         |       ~10.90        |       ~0.35        |          -          |      -       |
-| **HE**                    | Truyền thống              |       ~14.20        |       ~0.48        |          -          |  Real-time   |
-| **CLAHE**                 | Truyền thống              |       ~16.10        |       ~0.53        |          -          |  Real-time   |
-| **Retinex (MSRCR)**       | Truyền thống              |       ~16.80        |       ~0.56        |          -          |    15–30     |
-| **Compact U-Net (Ours)**  | **Deep Learning (CNN)**   | **Target: > 20.00** | **Target: > 0.80** |     **< 1.5M**      |   **> 45**   |
-| _CVF 2024-2026 SOTA Ref._ | _Transformer / Diffusion_ |  _~23.00 - 25.00_   |   _~0.85 - 0.88_   |       _> 15M_       |  _~5 - 15_   |
-
----
-
-## 📁 Cấu Trúc Thư Mục (Project Structure)
-
-```
+```text
 low-light-image-enhancement-cnn/
-├── datasets/                   # Dữ liệu ảnh thực nghiệm (bị ignore trên Git)
-│   ├── LOLv1Dataset/
-│   │   └── lol_dataset/
-│   │       ├── our485/         # 485 cặp train
-│   │       └── eval15/         # 15 cặp test
-│   ├── LOL-v2/
-│   │   ├── Real_captured/      # 689 cặp train / 100 cặp test
-│   │   └── Synthetic/          # 900 cặp train / 100 cặp test
-│   └── ExDark/                 # 7,363 ảnh đêm thực tế (In-the-wild evaluation)
-├── docs/                       # Tài liệu nghiên cứu, báo cáo
-│   ├── ai/                     # Ghi chú kỹ thuật AI & mô hình
-│   ├── papers/                 # Tài liệu tổng hợp các bài báo tham khảo (CVPR/CVPRW)
-│   ├── reports/                # Báo cáo tiến độ & báo cáo môn học
-│   └── research/               # Tài liệu khảo sát CVF 2024-2026
-├── src/                        # Mã nguồn chính của dự án (dự kiến)
-│   ├── models/                 # Định nghĩa kiến trúc Compact U-Net
-│   │   ├── __init__.py
-│   │   └── unet_light.py
-│   ├── datasets/               # Dataset loader cho LOL-v1, LOL-v2 & ExDark
-│   │   ├── __init__.py
-│   │   ├── lol_v1_dataset.py
-│   │   ├── lol_v2_dataset.py
-│   │   └── exdark_dataset.py
-│   ├── baselines/              # Thuật toán truyền thống (HE, CLAHE, Retinex)
-│   │   ├── __init__.py
-│   │   └── traditional.py
-│   ├── utils/                  # Hàm tiện ích (PSNR, SSIM, visualization)
-│   │   ├── metrics.py
-│   │   └── visualizer.py
-│   ├── train.py                # Kịch bản huấn luyện mô hình
-│   ├── evaluate.py             # Kịch bản đánh giá & xuất báo cáo số liệu
-│   └── infer.py                # Kịch bản tăng cường ảnh đơn lẻ (demo)
-├── tasks/                      # Theo dõi công việc (tasks & notes)
-├── .gitignore                  # Cấu hình bỏ qua tệp nhị phân & dữ liệu lớn
-├── LICENSE                     # Apache License 2.0
-├── pyproject.toml              # Quản lý dependencies (uv / pip)
-└── README.md                   # Tài liệu hướng dẫn dự án
+├── presentation/
+│   ├── paper-report/           # Bài báo chuẩn CVPR (main.pdf, main_en.pdf, LaTeX, figures, scripts)
+│   ├── slide/                  # Slide thuyết trình (slides.pdf, slides.pptx, HTML) & kịch bản
+│   ├── report/                 # Kế hoạch thực nghiệm (ke_hoach_v3/v4) & Báo cáo kết quả v3/v4
+│   └── demo/                   # Ứng dụng Demo offline (app.py, models, presets)
+├── colab-results/
+│   ├── LLIE_DarkIR_Edge_Colab_v3.ipynb
+│   ├── LLIE_DarkIR_Edge_Colab_v4.ipynb
+│   ├── llie_project_v3-20261102/   # Kết quả xuất từ Colab giai đoạn v3
+│   └── llie_project_v4-20261104/   # Kết quả xuất từ Colab giai đoạn v4
+├── LICENSE
+└── README.md
 ```
+
+> **Lưu ý về dữ liệu và trọng số:** Các bộ dữ liệu gốc (`LOL-v2`, `LSRW-Huawei`, `LSRW-Nikon`, `LOL-Blur`) đều là bộ dữ liệu học thuật công khai và không tải trực tiếp lên GitHub do dung lượng lớn. Các tệp trọng số mô hình (`.pt`) được cung cấp theo yêu cầu học thuật.
 
 ---
 
-## 🚀 Cài Đặt & Hướng Dẫn Chạy (Quick Start)
+## 5. Tài Liệu Tham Khảo Chính
 
-### 1. Yêu Cầu Môi Trường (Prerequisites)
+1. **Feijoo et al. (CVPR 2025).** *DarkIR: Robust Low-Light Image Restoration.*
+2. **Yan et al. (CVPR 2025).** *HVI: A New Color Space for Low-light Image Enhancement.*
+3. **Sharif et al. (CVPRW 2024).** *Learning Optimized Low-Light Image Enhancement for Edge Vision Tasks.*
+4. **Liu et al. (CVPRW 2024).** *NTIRE 2024 Challenge on Low Light Image Enhancement: Methods and Results.*
+5. **Zhou et al. (ECCV 2022).** *LEDNet: Joint Low-Light Enhancement and Deblurring in the Dark.*
+6. **Ronneberger et al. (MICCAI 2015).** *U-Net: Convolutional Networks for Biomedical Image Segmentation.*
 
-- Python $\ge$ 3.10
-- GPU với CUDA (khuyên dùng để huấn luyện) hoặc CPU (cho suy luận nhẹ)
-
-### 2. Khởi Tạo Môi Trường Cục Bộ (Virtual Environment)
-
-Dự án tuân thủ nghiêm ngặt nguyên tắc cách ly môi trường (`uv` hoặc `venv` cục bộ):
-
-```bash
-# Cách 1: Sử dụng uv (nhanh và khuyến nghị)
-uv venv .venv
-source .venv/bin/activate  # Trên Linux/macOS
-# Hoặc trên Windows PowerShell:
-.venv\Scripts\Activate.ps1
-
-# Cách 2: Sử dụng venv chuẩn của Python
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-```
-
-### 3. Cài Đặt Thư Viện Phụ Thuộc (Dependencies)
-
-```bash
-# Cài đặt qua pip trong môi trường đã kích hoạt:
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
-pip install numpy opencv-python pillow scikit-image matplotlib tqdm
-```
-
-### 4. Chuẩn Bị Dữ Liệu
-
-Đảm bảo cấu trúc các bộ dữ liệu được đặt tại thư mục `datasets/` như chi tiết tại mục [Các Bộ Dữ Liệu Thực Nghiệm](#-các-bộ-dữ-liệu-thực-nghiệm-datasets):
-- **LOL-v1:** `datasets/LOLv1Dataset/lol_dataset/{our485, eval15}`
-- **LOL-v2:** `datasets/LOL-v2/{Real_captured, Synthetic}/{Train, Test}`
-- **ExDark:** `datasets/ExDark/`
-
-### 5. Huấn Luyện Mô Hình (Training)
-
-```bash
-# Huấn luyện trên LOL-v1 (Mặc định)
-python src/train.py --dataset lol_v1 --data_dir datasets/LOLv1Dataset/lol_dataset --epochs 100 --batch_size 8 --lr 1e-4
-
-# Hoặc huấn luyện trên LOL-v2 Real-captured
-python src/train.py --dataset lol_v2_real --data_dir datasets/LOL-v2/Real_captured --epochs 100 --batch_size 8 --lr 1e-4
-```
-
-### 6. Đánh Giá & So Sánh Định Lượng (Evaluation)
-
-```bash
-# Đánh giá trên tập LOL-v1 eval15 (Tính toán PSNR, SSIM)
-python src/evaluate.py --dataset lol_v1 --checkpoint checkpoints/best_model.pth --data_dir datasets/LOLv1Dataset/lol_dataset/eval15
-
-# Đánh giá trên tập LOL-v2 Real Test (100 cặp)
-python src/evaluate.py --dataset lol_v2_real --checkpoint checkpoints/best_model.pth --data_dir datasets/LOL-v2/Real_captured/Test
-```
-
-### 7. Tăng Cường Ảnh Thiếu Sáng Bất Kỳ (Inference & In-the-wild Demo)
-
-```bash
-# Test ảnh đơn lẻ
-python src/infer.py --input sample_dark.png --output sample_enhanced.png --weights checkpoints/best_model.pth
-
-# Chạy thử nghiệm trên tập ảnh đêm thực tế ExDark
-python src/infer.py --input_dir datasets/ExDark --output_dir outputs/exdark_enhanced --weights checkpoints/best_model.pth
-```
+Xem danh sách đầy đủ 15 tài liệu tham khảo tại [`presentation/paper-report/main.bib`](presentation/paper-report/main.bib).
 
 ---
 
-## 📚 Tài Liệu Tham Khảo (References)
+## Giấy Phép
 
-1. **Wei, C., Wang, W., Yang, W., & Liu, J. (2018).** *Deep Retinex Decomposition for Low-Light Enhancement*. BMVC. *(Nguồn gốc bộ dữ liệu LOL-v1).*
-2. **Yang, W., Wang, W., Fang, Y., Wang, J., & Liu, J. (2021).** *From Fidelity to Perceptual Quality: A Semi-Supervised Approach for Low-Light Image Enhancement*. IJCV. *(Nguồn gốc bộ dữ liệu LOL-v2 Real & Synthetic).*
-3. **Loh, Y. P., & Chan, C. S. (2019).** *Getting to know low-light images with the Exclusively Dark (ExDark) dataset*. Computer Vision and Image Understanding (CVIU). *(Bộ dữ liệu ExDark).*
-4. **Ronneberger, O., Fischer, P., & Brox, T. (2015).** *U-Net: Convolutional Networks for Biomedical Image Segmentation*. MICCAI. *(Kiến trúc nền tảng U-Net & Skip Connections).*
-5. **Liu et al. (CVPRW 2024).** *NTIRE 2024 Challenge on Low Light Image Enhancement: Methods and Results*. ([docs/papers/Liu_NTIRE_2024_..._CVPRW_2024_paper.pdf](file:///E:/MyProject/low-light-image-enhancement-cnn/docs/papers/Liu_NTIRE_2024_Challenge_on_Low_Light_Image_Enhancement_Methods_and_CVPRW_2024_paper.pdf)).
-6. **Sharif et al. (CVPRW 2024).** *Learning Optimized Low-Light Image Enhancement for Edge Vision Tasks*. ([docs/papers/Sharif_Learning_Optimized_..._CVPRW_2024_paper.pdf](file:///E:/MyProject/low-light-image-enhancement-cnn/docs/papers/Sharif_Learning_Optimized_Low-Light_Image_Enhancement_for_Edge_Vision_Tasks_CVPRW_2024_paper.pdf)).
-7. **Feijoo et al. (CVPR 2025).** *DarkIR: Robust Low-Light Image Restoration*. ([docs/papers/Feijoo_DarkIR_..._CVPR_2025_paper.pdf](file:///E:/MyProject/low-light-image-enhancement-cnn/docs/papers/Feijoo_DarkIR_Robust_Low-Light_Image_Restoration_CVPR_2025_paper.pdf)).
-8. **Yan et al. (CVPR 2025).** *HVI: A New Color Space for Low-light Image Enhancement*. ([docs/papers/Yan_HVI_..._CVPR_2025_paper.pdf](file:///E:/MyProject/low-light-image-enhancement-cnn/docs/papers/Yan_HVI_A_New_Color_Space_for_Low-light_Image_Enhancement_CVPR_2025_paper.pdf)).
-9. **Wang, Z., Bovik, A. C., Sheikh, H. R., & Simoncelli, E. P. (2004).** *Image quality assessment: from error visibility to structural similarity*. IEEE TIP. *(Cơ sở độ đo SSIM).*
-
----
-
-## 📄 Giấy Phép (License)
-
-Dự án được phân phối dưới giấy phép **Apache License 2.0**. Xem chi tiết tại tệp [LICENSE](LICENSE).
+Dự án được phát hành theo giấy phép **Apache License 2.0** — xem chi tiết tại [`LICENSE`](LICENSE).
